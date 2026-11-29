@@ -6,6 +6,7 @@ cmake_minimum_required(VERSION 3.31)
 project (tictactoe-desktop)
 
 set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED true)
 
 # Include sub-projects.
 add_subdirectory(core)

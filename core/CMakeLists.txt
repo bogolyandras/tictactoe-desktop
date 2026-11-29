@@ -1,6 +1,7 @@
-set(CMAKE_CXX_STANDARD_REQUIRED true)
-
 # Add source to this project's executable.
-add_library (TicTacToeCore STATIC "src/layout.cxx" "src/table.cxx" "src/ai/heuristicai.cxx")
+add_library (TicTacToeCore STATIC "src/layout.cxx" "src/table.cxx" "src/ai/heuristicai.cxx" "src/gamemodel.cxx")
+
+# Export the headers so consumers (win32, gtk4) get them just by linking against this target.
+target_include_directories(TicTacToeCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 # TODO: Add tests and install targets if needed.

@@ -27,7 +27,7 @@ public:
         if (uMsg == WM_NCCREATE)
         {
             const auto pCreate = reinterpret_cast<CREATESTRUCT*>(lParam);
-            pThis = reinterpret_cast<MainWindow*>(pCreate->lpCreateParams);
+            pThis = static_cast<MainWindow*>(pCreate->lpCreateParams);
             SetWindowLongPtr(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pThis));
             pThis->m_hwnd = hwnd;
         }
@@ -117,7 +117,7 @@ BOOL CALLBACK AboutProcHandler(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lP
                 EndDialog(hwndDlg, wParam);
                 return TRUE;
             }
-        case ID_VISITWEBSITE:
+        case ID_VISIT_WEBSITE:
             {
                 ShellExecute(NULL, L"open", L"https://www.bogolyandras.com", NULL, NULL, SW_SHOWNORMAL);
                 return TRUE;
@@ -259,6 +259,15 @@ int WINAPI wWinMain(
     _In_ LPWSTR pCmdLine,
     _In_ int nCmdShow)
 {
+    INITCOMMONCONTROLSEX icc = {};
+    icc.dwSize = sizeof(icc);
+    icc.dwICC = ICC_STANDARD_CLASSES;
+    if (!InitCommonControlsEx(&icc))
+    {
+        MessageBox(nullptr, L"Could not initialize common controls", L"Error", MB_ICONERROR);
+        return -1;
+    }
+
     MainWindow mainWindow;
 
     if (auto mainWindowCreationResult = mainWindow.Create(hInstance); !mainWindowCreationResult.has_value())

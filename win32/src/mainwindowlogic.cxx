@@ -1,18 +1,20 @@
 #include "mainwindowlogic.h"
 
-#include <ai/tableviewimpl.h>
-
 MainWindowLogic::MainWindowLogic(const HWND m_hwnd) :
     m_hwnd{ m_hwnd },
     layout(35, 25),
-    table(35, 25),
-    IAmStartingTheGame{ true }
+    model(35, 25)
 {}
 
 auto MainWindowLogic::Create(const HWND m_hwnd) -> std::expected<std::unique_ptr<MainWindowLogic>, Win32Error>
 {
     auto main_window_logic = std::unique_ptr<MainWindowLogic>(new MainWindowLogic(m_hwnd));
-    direct2d::initialize_2d_brush_toolkit(&main_window_logic->brush_toolkit, m_hwnd);
+    auto init_result = direct2d::initialize_2d_brush_toolkit(&main_window_logic->brush_toolkit, m_hwnd);
+    if (!init_result)
+    {
+        return std::unexpected(init_result.error());
+    }
+
     main_window_logic->CalculateLayout();
     return main_window_logic;
 }
@@ -59,10 +61,10 @@ void MainWindowLogic::OnPaint()
         else if (layout.fields[i].mouseOver) {
             selectedBackgroundBrushP = brush_toolkit.mouseOverBackgroundBrush.get();
         }
-        else if (table.fields[i].lastMove) {
+        else if (model.table().fields[i].lastMove) {
             selectedBackgroundBrushP = brush_toolkit.lastMoveBackgroundBrush.get();
         }
-        else if (table.fields[i].highlight) {
+        else if (model.table().fields[i].highlight) {
             selectedBackgroundBrushP = brush_toolkit.highLightBackgroundBrush.get();
         }
         else {
@@ -71,7 +73,7 @@ void MainWindowLogic::OnPaint()
 
         brush_toolkit.pRenderTarget->FillRectangle(rect, selectedBackgroundBrushP);
 
-        if (table.fields[i].fieldState == FieldState::Naught) {
+        if (model.table().fields[i].fieldState == FieldState::Naught) {
             const float x = layout.fields[i].positionX + (layout.commonFieldStructure.size / 2.0f);
             const float y = layout.fields[i].positionY + (layout.commonFieldStructure.size / 2.0f);
             const float radius = std::min(layout.commonFieldStructure.size / 2.0f, layout.commonFieldStructure.size / 2.0f);
@@ -81,7 +83,7 @@ void MainWindowLogic::OnPaint()
             ellipse = D2D1::Ellipse(D2D1::Point2F(x, y), radius * 0.8f, radius * 0.8f);
             brush_toolkit.pRenderTarget->FillEllipse(ellipse, brush_toolkit.backgroundBrush.get());
         }
-        else if (table.fields[i].fieldState == FieldState::Cross) {
+        else if (model.table().fields[i].fieldState == FieldState::Cross) {
             brush_toolkit.pRenderTarget->DrawLine(
                 D2D1::Point2F(layout.fields[i].positionX, layout.fields[i].positionY),
                 D2D1::Point2F(layout.fields[i].positionX + layout.commonFieldStructure.size, layout.fields[i].positionY + layout.commonFieldStructure.size),
@@ -158,21 +160,17 @@ void MainWindowLogic::OnKeyPressPlace()
 
 void MainWindowLogic::OnNew()
 {
-    table.reset();
-    if (!IAmStartingTheGame) {
-        handleOpponent();
-    }
+    const GameOutcome outcome = model.newGame();
     InvalidateRect(m_hwnd, NULL, FALSE);
+    reportOutcome(outcome);
 }
 
 void MainWindowLogic::OnIAmStartingTheGameChange(bool newValue)
 {
-    IAmStartingTheGame = newValue;
-    if (table.getTableState() == TableState::AnybodyToPlace) {
-        //Start a new game in case the table is untouched
-        //triggering the AI player to place a mark
-        OnNew();
-    }
+    // Starts a new game if the table is untouched, letting the AI open.
+    const GameOutcome outcome = model.setHumanStarts(newValue);
+    InvalidateRect(m_hwnd, NULL, FALSE);
+    reportOutcome(outcome);
 }
 
 void MainWindowLogic::OnMouseMove(int positionX, int positionY)
@@ -193,23 +191,19 @@ void MainWindowLogic::OnMouseClick(int positionX, int positionY)
 
 void MainWindowLogic::handlePosition(Position p)
 {
-    const bool marked = table.mark(p, FieldState::Naught);
-    if (!marked) {
+    const auto result = model.placeHuman(p);
+    if (!result.accepted) {
         return;
     }
-    if (table.getTableState() == TableState::NaughtWins) {
-        MessageBox(m_hwnd, L"You won!", L"Report on game state change", MB_OK);
-    }
-    
-    handleOpponent();
+    reportOutcome(result.outcome);
 }
 
-void MainWindowLogic::handleOpponent()
+void MainWindowLogic::reportOutcome(const GameOutcome outcome)
 {
-    TableViewImplementation tw(&table, FieldState::Cross);
-    Position p2 = ai.calculateAnswer(&tw);
-    table.mark(p2, FieldState::Cross);
-    if (table.getTableState() == TableState::CrossWins) {
+    if (outcome == GameOutcome::HumanWon) {
+        MessageBox(m_hwnd, L"You won!", L"Report on game state change", MB_OK);
+    }
+    else if (outcome == GameOutcome::HumanLost) {
         MessageBox(m_hwnd, L"You lost!", L"Report on game state change", MB_OK);
     }
 }

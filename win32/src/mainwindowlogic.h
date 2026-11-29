@@ -9,8 +9,7 @@
 
 //TicTacToe core library
 #include <layout.h>
-#include <table.h>
-#include <ai/heuristicai.h>
+#include <gamemodel.h>
 
 class MainWindowLogic
 {
@@ -23,12 +22,10 @@ class MainWindowLogic
     int32_t times = 0;
 
     Layout layout;
-    Table table;
-    HeuristicAi ai;
-    bool IAmStartingTheGame;
+    GameModel model;
 
     void handlePosition(Position p);
-    void handleOpponent();
+    void reportOutcome(GameOutcome outcome);
 public:
     static auto Create(HWND m_hwnd) -> std::expected<std::unique_ptr<MainWindowLogic>, Win32Error>;
 
