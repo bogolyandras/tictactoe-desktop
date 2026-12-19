@@ -14,3 +14,6 @@ CMakeCache.txt
 
 gtk4/TicTacToeGtk4
 *.a
+# Flatpak
+.flatpak-builder/
+build-flatpak/

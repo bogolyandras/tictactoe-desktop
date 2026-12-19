@@ -1,0 +1,33 @@
+# Local build:
+#   flatpak-builder --user --install --force-clean build-flatpak \
+#       packaging/flatpak/com.bogolyandras.tictactoe.gtk.yml
+#   flatpak run com.bogolyandras.tictactoe.gtk
+app-id: com.bogolyandras.tictactoe.gtk
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: tictactoe-gtk
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+
+modules:
+  - name: tictactoe
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+    sources:
+      # Local checkout. For Flathub, replace with a `type: git` source
+      # (url + tag) once a release is tagged.
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - build
+          - build-flatpak
+          - .flatpak-builder
+          - out
+          - cmake-build-debug
