@@ -57,6 +57,18 @@ namespace direct2d
         return pBrushResult;
     }
 
+    auto create_round_cap_style(ID2D1Factory* factory) -> std::expected<ID2D1StrokeStyle*, Win32Error>
+    {
+        const D2D1_STROKE_STYLE_PROPERTIES properties = D2D1::StrokeStyleProperties(
+            D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND);
+        ID2D1StrokeStyle* pStyleResult = nullptr;
+        if (const HRESULT result = factory->CreateStrokeStyle(properties, nullptr, 0, &pStyleResult); FAILED(result))
+        {
+            return Win32Error::fromHresult(result);
+        }
+        return pStyleResult;
+    }
+
     auto initialize_2d_brush_toolkit(D2BrushToolkit* brush_toolkit, HWND m_hwnd) -> std::expected<void, Win32Error>
     {
         TRY_TO_ASSIGN(brush_toolkit->pFactory,
@@ -74,29 +86,36 @@ namespace direct2d
 
         const auto pRenderTarget = brush_toolkit->pRenderTarget.get();
 
+        TRY_TO_ASSIGN(brush_toolkit->roundCapStyle,
+            create_round_cap_style(brush_toolkit->pFactory.get()));
+
         TRY_TO_ASSIGN(brush_toolkit->backgroundBrush,
-            create_brush(pRenderTarget, D2D1::ColorF::White));
+            create_brush(pRenderTarget, D2D1::ColorF(theme::Background)));
 
-        TRY_TO_ASSIGN(brush_toolkit->cursorSelectedBackgroundBrush,
-            create_brush(pRenderTarget, D2D1::ColorF::LightBlue));
+        TRY_TO_ASSIGN(brush_toolkit->cellFillBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::CellFill)));
 
-        TRY_TO_ASSIGN(brush_toolkit->mouseOverBackgroundBrush,
-            create_brush(pRenderTarget, D2D1::ColorF::LightGreen));
+        TRY_TO_ASSIGN(brush_toolkit->gridLineBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::GridLine)));
 
-        TRY_TO_ASSIGN(brush_toolkit->lastMoveBackgroundBrush,
-            create_brush(pRenderTarget, D2D1::ColorF::BlanchedAlmond));
+        TRY_TO_ASSIGN(brush_toolkit->crossBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::Cross)));
 
-        TRY_TO_ASSIGN(brush_toolkit->highLightBackgroundBrush,
-            create_brush(pRenderTarget, D2D1::ColorF::Violet));
+        TRY_TO_ASSIGN(brush_toolkit->naughtBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::Naught)));
 
-        TRY_TO_ASSIGN(brush_toolkit->borderBrush,
-            create_brush(pRenderTarget, D2D1::ColorF::DarkOrange));
+        TRY_TO_ASSIGN(brush_toolkit->winFillBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::WinFill)));
 
-        TRY_TO_ASSIGN(brush_toolkit->player1Brush,
-            create_brush(pRenderTarget, D2D1::ColorF::PaleVioletRed));
+        TRY_TO_ASSIGN(brush_toolkit->lastMoveRingBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::LastMove)));
 
-        TRY_TO_ASSIGN(brush_toolkit->player2Brush,
-            create_brush(pRenderTarget, D2D1::ColorF::DarkGreen));
+        TRY_TO_ASSIGN(brush_toolkit->hoverRingBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::HoverRing)));
+
+        TRY_TO_ASSIGN(brush_toolkit->hoverFillBrush,
+            create_brush(pRenderTarget, D2D1::ColorF(theme::HoverFill)));
+
 
         return {};
     }

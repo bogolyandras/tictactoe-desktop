@@ -1,5 +1,8 @@
 #include "mainwindowlogic.h"
 
+#include <cmath>
+#include <optional>
+
 namespace {
 
 constexpr int FieldsX = 35;
@@ -45,80 +48,108 @@ void MainWindowLogic::CalculateLayout()
 
 void MainWindowLogic::OnPaint()
 {
+    using namespace direct2d;
+
     PAINTSTRUCT ps;
     BeginPaint(m_hwnd, &ps);
 
-    brush_toolkit.pRenderTarget->BeginDraw();
+    ID2D1HwndRenderTarget* target = brush_toolkit.pRenderTarget.get();
+    target->BeginDraw();
+    target->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
-    brush_toolkit.pRenderTarget->Clear(D2D1::ColorF(D2D1::ColorF::White));
+    // 1. Background
+    target->Clear(D2D1::ColorF(theme::Background));
 
     const Board& board = model.board();
     const Grid& grid = board.grid();
     const std::optional<Move> lastMove = board.lastMove();
     const std::optional<Position> hovered = geometry.hovered();
-    const D2D1_SIZE_F targetSize = brush_toolkit.pRenderTarget->GetSize();
-    const float minSize = std::min(targetSize.width, targetSize.height);
-    const float border = minSize / 400;
-    const float halfBorder = minSize / 800;
+    const Position cursor = geometry.cursor();
 
+    // A ring drawn inside the cell: the stroke is centred on the path, so inset by half its width.
+    const auto drawRing = [&](const CellRect& cell, ID2D1SolidColorBrush* brush, const float offset) {
+        const float half = theme::RingWidth / 2.0f + offset;
+        target->DrawRectangle(
+            D2D1::RectF(cell.x + half, cell.y + half, cell.x + cell.size - half, cell.y + cell.size - half),
+            brush, theme::RingWidth);
+    };
+
+    // 2. Cell fills and highlights
     for (size_t i = 0; i < grid.cellCount(); i++) {
         const Position position = grid.position(i);
         const CellRect cell = geometry.cellRect(position);
 
-        D2D1_RECT_F rect = D2D1::RectF(cell.x, cell.y, cell.x + cell.size, cell.y + cell.size);
-        brush_toolkit.pRenderTarget->FillRectangle(rect, brush_toolkit.borderBrush.get());
-
-        rect = D2D1::RectF(cell.x + halfBorder, cell.y + halfBorder,
-            cell.x + cell.size - halfBorder, cell.y + cell.size - halfBorder);
-
-        ID2D1SolidColorBrush* selectedBackgroundBrushP;
-        if (geometry.cursor() == position) {
-            selectedBackgroundBrushP = brush_toolkit.cursorSelectedBackgroundBrush.get();
+        ID2D1SolidColorBrush* fill = brush_toolkit.cellFillBrush.get();
+        if (board.isWinningCell(i)) {
+            fill = brush_toolkit.winFillBrush.get();
         }
-        else if (hovered == position) {
-            selectedBackgroundBrushP = brush_toolkit.mouseOverBackgroundBrush.get();
+        else if (hovered == position || cursor == position) {
+            fill = brush_toolkit.hoverFillBrush.get();
         }
-        else if ((lastMove && lastMove->position == position)) {
-            selectedBackgroundBrushP = brush_toolkit.lastMoveBackgroundBrush.get();
-        }
-        else if (board.isWinningCell(i)) {
-            selectedBackgroundBrushP = brush_toolkit.highLightBackgroundBrush.get();
-        }
-        else {
-            selectedBackgroundBrushP = brush_toolkit.backgroundBrush.get();
-        }
+        target->FillRectangle(D2D1::RectF(cell.x, cell.y, cell.x + cell.size, cell.y + cell.size), fill);
+    }
 
-        brush_toolkit.pRenderTarget->FillRectangle(rect, selectedBackgroundBrushP);
-
-        if (board.cellAt(i) == Cell::Naught) {
-            const float x = cell.x + (cell.size / 2.0f);
-            const float y = cell.y + (cell.size / 2.0f);
-            const float radius = cell.size / 2.0f;
-
-            D2D1_ELLIPSE ellipse = D2D1::Ellipse(D2D1::Point2F(x, y), radius, radius);
-            brush_toolkit.pRenderTarget->FillEllipse(ellipse, brush_toolkit.player1Brush.get());
-            ellipse = D2D1::Ellipse(D2D1::Point2F(x, y), radius * 0.8f, radius * 0.8f);
-            brush_toolkit.pRenderTarget->FillEllipse(ellipse, brush_toolkit.backgroundBrush.get());
+    // 3. Grid lines, snapped to half pixels so that 1px lines stay crisp
+    {
+        const CellRect first = geometry.cellRect({ 0, 0 });
+        const float width = first.size * static_cast<float>(grid.width());
+        const float height = first.size * static_cast<float>(grid.height());
+        const float left = std::floor(first.x) + 0.5f;
+        const float top = std::floor(first.y) + 0.5f;
+        const float right = std::floor(first.x + width) + 0.5f;
+        const float bottom = std::floor(first.y + height) + 0.5f;
+        ID2D1SolidColorBrush* lineBrush = brush_toolkit.gridLineBrush.get();
+        for (int column = 0; column <= grid.width(); column++) {
+            const float x = std::floor(first.x + first.size * static_cast<float>(column)) + 0.5f;
+            target->DrawLine(D2D1::Point2F(x, top), D2D1::Point2F(x, bottom), lineBrush, theme::GridLineWidth);
         }
-        else if (board.cellAt(i) == Cell::Cross) {
-            brush_toolkit.pRenderTarget->DrawLine(
-                D2D1::Point2F(cell.x, cell.y),
-                D2D1::Point2F(cell.x + cell.size, cell.y + cell.size),
-                brush_toolkit.player2Brush.get(),
-                1.5f
-            );
-
-            brush_toolkit.pRenderTarget->DrawLine(
-                D2D1::Point2F(cell.x, cell.y + cell.size),
-                D2D1::Point2F(cell.x + cell.size, cell.y),
-                brush_toolkit.player2Brush.get(),
-                border
-            );
+        for (int row = 0; row <= grid.height(); row++) {
+            const float y = std::floor(first.y + first.size * static_cast<float>(row)) + 0.5f;
+            target->DrawLine(D2D1::Point2F(left, y), D2D1::Point2F(right, y), lineBrush, theme::GridLineWidth);
         }
     }
 
+    // 4. Markers
+    for (size_t i = 0; i < grid.cellCount(); i++) {
+        const Cell mark = board.cellAt(i);
+        if (mark != Cell::Naught && mark != Cell::Cross) {
+            continue;
+        }
+        const CellRect cell = geometry.cellRect(grid.position(i));
+        const float strokeWidth = cell.size * theme::MarkerStroke;
 
-    HRESULT hr = brush_toolkit.pRenderTarget->EndDraw();
+        if (mark == Cell::Naught) {
+            const float radius = (cell.size * (1.0f - 2.0f * theme::MarkerInset) - strokeWidth) / 2.0f;
+            const D2D1_ELLIPSE ellipse = D2D1::Ellipse(
+                D2D1::Point2F(cell.x + cell.size / 2.0f, cell.y + cell.size / 2.0f), radius, radius);
+            target->DrawEllipse(ellipse, brush_toolkit.naughtBrush.get(), strokeWidth);
+        }
+        else {
+            const float inset = cell.size * theme::MarkerInset;
+            const float x0 = cell.x + inset;
+            const float y0 = cell.y + inset;
+            const float x1 = cell.x + cell.size - inset;
+            const float y1 = cell.y + cell.size - inset;
+            ID2D1SolidColorBrush* brush = brush_toolkit.crossBrush.get();
+            ID2D1StrokeStyle* style = brush_toolkit.roundCapStyle.get();
+            target->DrawLine(D2D1::Point2F(x0, y0), D2D1::Point2F(x1, y1), brush, strokeWidth, style);
+            target->DrawLine(D2D1::Point2F(x0, y1), D2D1::Point2F(x1, y0), brush, strokeWidth, style);
+        }
+    }
+
+    // 5. Rings: last move, then hover and keyboard cursor on top. On the same cell the
+    // last-move ring moves one ring width inward so that both stay visible.
+    if (lastMove) {
+        const Position p = lastMove->position;
+        drawRing(geometry.cellRect(p), brush_toolkit.lastMoveRingBrush.get(),
+            (hovered == p || cursor == p) ? theme::RingWidth : 0.0f);
+    }
+    if (hovered) {
+        drawRing(geometry.cellRect(*hovered), brush_toolkit.hoverRingBrush.get(), 0.0f);
+    }
+    drawRing(geometry.cellRect(cursor), brush_toolkit.hoverRingBrush.get(), 0.0f);
+
+    HRESULT hr = target->EndDraw();
     if (FAILED(hr) || hr == D2DERR_RECREATE_TARGET)
     {
         throw - 1;
