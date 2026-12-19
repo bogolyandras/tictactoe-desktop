@@ -34,9 +34,9 @@ public:
 	
 	Table(const int fieldsX, const int fieldsY);
 
-	FieldState get(Position position);
+	[[nodiscard]] auto get(Position position) const -> std::expected<FieldState, OutOfBounds>;
 	TableState getTableState();
-	bool mark(Position position, FieldState fieldState);
+	[[nodiscard]] auto mark(Position position, FieldState fieldState) -> std::expected<void, MarkError>;
 	void reset();
 	PositionIndexCombinedContainer getComboContainer();
 

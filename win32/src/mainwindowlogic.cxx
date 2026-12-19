@@ -160,7 +160,7 @@ void MainWindowLogic::OnKeyPressPlace()
 
 void MainWindowLogic::OnNew()
 {
-    const GameOutcome outcome = model.newGame();
+    const auto outcome = model.newGame();
     InvalidateRect(m_hwnd, NULL, FALSE);
     reportOutcome(outcome);
 }
@@ -168,7 +168,7 @@ void MainWindowLogic::OnNew()
 void MainWindowLogic::OnIAmStartingTheGameChange(bool newValue)
 {
     // Starts a new game if the table is untouched, letting the AI open.
-    const GameOutcome outcome = model.setHumanStarts(newValue);
+    const auto outcome = model.setHumanStarts(newValue);
     InvalidateRect(m_hwnd, NULL, FALSE);
     reportOutcome(outcome);
 }
@@ -192,14 +192,33 @@ void MainWindowLogic::OnMouseClick(int positionX, int positionY)
 void MainWindowLogic::handlePosition(Position p)
 {
     const auto result = model.placeHuman(p);
-    if (!result.accepted) {
-        return;
+    if (!result) {
+        switch (result.error()) {
+        case GameError::OutOfBounds:
+        case GameError::GameOver:
+        case GameError::NotYourTurn:
+        case GameError::CellOccupied:
+            // The click was rejected and nothing changed: ignore it, like any invalid click.
+            return;
+        case GameError::NoMovesLeft:
+            // The human's move was placed and the board is now full.
+            InvalidateRect(m_hwnd, NULL, FALSE);
+            break;
+        }
     }
-    reportOutcome(result.outcome);
+    reportOutcome(result);
 }
 
-void MainWindowLogic::reportOutcome(const GameOutcome outcome)
+void MainWindowLogic::reportOutcome(const std::expected<GameOutcome, GameError>& result)
 {
+    if (!result) {
+        if (result.error() == GameError::NoMovesLeft) {
+            MessageBox(m_hwnd, L"The board is full: no moves left.", L"Report on game state change", MB_OK);
+        }
+        return;
+    }
+
+    const GameOutcome outcome = *result;
     if (outcome == GameOutcome::HumanWon) {
         MessageBox(m_hwnd, L"You won!", L"Report on game state change", MB_OK);
     }

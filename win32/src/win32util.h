@@ -24,6 +24,12 @@ public:
 		return std::unexpected(Win32Error(GetLastError()));
 	}
 
+	// For COM / Direct2D calls, which report failure through an HRESULT and do not set GetLastError().
+	static auto fromHresult(const HRESULT hr) -> std::unexpected<Win32Error>
+	{
+		return std::unexpected(Win32Error(static_cast<DWORD>(hr)));
+	}
+
 	[[nodiscard]] auto code() const { return error_code_; }
 
 	[[nodiscard]] auto message() const -> std::wstring {

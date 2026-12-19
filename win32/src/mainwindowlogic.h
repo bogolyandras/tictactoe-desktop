@@ -25,7 +25,7 @@ class MainWindowLogic
     GameModel model;
 
     void handlePosition(Position p);
-    void reportOutcome(GameOutcome outcome);
+    void reportOutcome(const std::expected<GameOutcome, GameError>& result);
 public:
     static auto Create(HWND m_hwnd) -> std::expected<std::unique_ptr<MainWindowLogic>, Win32Error>;
 

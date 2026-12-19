@@ -1,7 +1,7 @@
 
 #include "heuristicai.h"
 
-Position HeuristicAi::calculateAnswer(TableView* tableView) {
+auto HeuristicAi::calculateAnswer(TableView* tableView) -> std::expected<Position, AiError> {
 
 	const PositionIndexCombinedContainer c = tableView->getPositionIndexCombinedContainer();
 
@@ -16,7 +16,11 @@ Position HeuristicAi::calculateAnswer(TableView* tableView) {
 		for (int j = 0; j < fieldsY; j++) {
 			const Position p(i, j);
 			const size_t index = positionToIndex(fieldsX, fieldsY, p);
-			const FieldView fw = tableView->get(p);
+			const auto fieldView = tableView->get(p);
+			if (!fieldView) {
+				return std::unexpected(AiError::OutOfBounds);
+			}
+			const FieldView fw = *fieldView;
 			originalTable[index] = fw;
 			demonstrativeTable[index] = fw;
 			if (fw == FieldView::Empty) {
@@ -25,7 +29,9 @@ Position HeuristicAi::calculateAnswer(TableView* tableView) {
 		}
 	}
 
-	const size_t possibleMovesSize = possibleMoves.size();
+	if (possibleMoves.empty()) {
+		return std::unexpected(AiError::NoMovesLeft);
+	}
 	std::list<ThreatComboWithPosition> threatList;
 
 	const ThreatCombo originalThreatCombo = calculateThreats(c, fieldsX, fieldsY, originalTable);

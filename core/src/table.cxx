@@ -39,7 +39,7 @@ void Table::calculatePositionCombinations() {
 
 				for (int k = 0; k < inLineToCheck; k++) {
 					pc.positions[k] = Position(x, y + k);
-					ic.indexes[k] = positionToIndex(pc.positions[k]);
+					ic.indexes[k] = positionToIndex(pc.positions[k]).value();
 				}
 
 				positionCombinations.get()[z] = pc;
@@ -56,7 +56,7 @@ void Table::calculatePositionCombinations() {
 
 				for (int k = 0; k < inLineToCheck; k++) {
 					pc.positions[k] = Position(x + k, y);
-					ic.indexes[k] = positionToIndex(pc.positions[k]);
+					ic.indexes[k] = positionToIndex(pc.positions[k]).value();
 				}
 
 				positionCombinations.get()[z] = pc;
@@ -74,7 +74,7 @@ void Table::calculatePositionCombinations() {
 
 				for (int k = 0; k < inLineToCheck; k++) {
 					pc.positions[k] = Position(x + k, y + k);
-					ic.indexes[k] = positionToIndex(pc.positions[k]);
+					ic.indexes[k] = positionToIndex(pc.positions[k]).value();
 				}
 
 				positionCombinations.get()[z] = pc;
@@ -90,8 +90,8 @@ void Table::calculatePositionCombinations() {
 				IndexCombinationContainer ic;
 
 				for (int k = 0; k < inLineToCheck; k++) {
-					pc.positions[k] = Position(x + inLineToCheck - k, y + k);
-					ic.indexes[k] = positionToIndex(pc.positions[k]);
+					pc.positions[k] = Position(x + inLineToCheck - 1 - k, y + k);
+					ic.indexes[k] = positionToIndex(pc.positions[k]).value();
 				}
 
 				positionCombinations.get()[z] = pc;
@@ -109,9 +109,11 @@ void Table::calculatePositionCombinations() {
 
 }
 
-FieldState Table::get(Position position)
+auto Table::get(const Position position) const -> std::expected<FieldState, OutOfBounds>
 {
-	return fields[positionToIndex(position)].fieldState;
+	return positionToIndex(position).transform([this](const size_t index) {
+		return fields[index].fieldState;
+	});
 }
 
 TableState Table::getTableState()
@@ -119,23 +121,33 @@ TableState Table::getTableState()
 	return tableState;
 }
 
-bool Table::mark(Position position, FieldState fieldState)
+auto Table::mark(const Position position, const FieldState fieldState) -> std::expected<void, MarkError>
 {
+	if (tableState == TableState::CrossWins || tableState == TableState::NaughtWins) {
+		return std::unexpected(MarkError::GameOver);
+	}
+
 	const bool anybodyToPlace = tableState == TableState::AnybodyToPlace;
 	const bool crossCanPlace = fieldState == FieldState::Cross && tableState == TableState::CrossToPlace;
 	const bool naughtCanPlace = fieldState == FieldState::Naught && tableState == TableState::NaughtToPlace;
 
 	if (!anybodyToPlace && !crossCanPlace && !naughtCanPlace) {
-		return false;
+		return std::unexpected(MarkError::NotYourTurn);
 	}
 
-	if (fields[positionToIndex(position)].fieldState != FieldState::Empty) {
-		return false;
+	const auto index = positionToIndex(position);
+	if (!index) {
+		return std::unexpected(MarkError::OutOfBounds);
 	}
 
-	fields[positionToIndex(lastMarkPosition)].lastMove = false;
-	fields[positionToIndex(position)].fieldState = fieldState;
-	fields[positionToIndex(position)].lastMove = true;
+	if (fields[*index].fieldState != FieldState::Empty) {
+		return std::unexpected(MarkError::CellOccupied);
+	}
+
+	// lastMarkPosition is always a valid position (default (0, 0), or a previously accepted one).
+	fields[positionToIndex(lastMarkPosition).value()].lastMove = false;
+	fields[*index].fieldState = fieldState;
+	fields[*index].lastMove = true;
 	lastMarkPosition = position;
 
 	if (fieldState == FieldState::Cross) {
@@ -147,7 +159,7 @@ bool Table::mark(Position position, FieldState fieldState)
 		checkWinSituation(FieldState::Naught);
 	}
 
-	return true;
+	return {};
 }
 
 void Table::reset()

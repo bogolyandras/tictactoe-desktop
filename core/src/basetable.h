@@ -1,8 +1,12 @@
 #ifndef BASETABLE_H
 #define BASETABLE_H
 
+#include <expected>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
+
+#include "errors.h"
 
 struct Position {
 public:
@@ -66,12 +70,11 @@ public:
 	}
 
 protected:
-	inline size_t positionToIndex(Position position) {
-		size_t index = (size_t)position.Y* this->fieldsX + position.X;
-		if (index >= numberOfFields) {
-			throw std::invalid_argument("index out of bounds!");
+	[[nodiscard]] inline auto positionToIndex(Position position) const -> std::expected<size_t, OutOfBounds> {
+		if (position.X < 0 || position.Y < 0 || position.X >= fieldsX || position.Y >= fieldsY) {
+			return std::unexpected(OutOfBounds{});
 		}
-		return index;
+		return (size_t)position.Y * fieldsX + position.X;
 	}
 
 };

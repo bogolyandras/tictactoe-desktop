@@ -6,33 +6,41 @@ GameModel::GameModel(const int fieldsX, const int fieldsY) :
     m_table(fieldsX, fieldsY)
 {}
 
-GameOutcome GameModel::opponentMove()
+auto GameModel::opponentMove() -> std::expected<GameOutcome, GameError>
 {
     TableViewImplementation tw(&m_table, FieldState::Cross);
-    const Position p = m_ai.calculateAnswer(&tw);
-    m_table.mark(p, FieldState::Cross);
+    const auto answer = m_ai.calculateAnswer(&tw);
+    if (!answer) {
+        return std::unexpected(toGameError(answer.error()));
+    }
+    if (const auto marked = m_table.mark(*answer, FieldState::Cross); !marked) {
+        return std::unexpected(toGameError(marked.error()));
+    }
     return m_table.getTableState() == TableState::CrossWins ? GameOutcome::HumanLost : GameOutcome::None;
 }
 
-GameModel::MoveResult GameModel::placeHuman(const Position p)
+auto GameModel::placeHuman(const Position p) -> std::expected<GameOutcome, GameError>
 {
-    if (!m_table.mark(p, FieldState::Naught)) {
-        return { false, GameOutcome::None };
+    if (const auto marked = m_table.mark(p, FieldState::Naught); !marked) {
+        return std::unexpected(toGameError(marked.error()));
     }
     if (m_table.getTableState() == TableState::NaughtWins) {
         // Game over: the opponent does not answer a winning move.
-        return { true, GameOutcome::HumanWon };
+        return GameOutcome::HumanWon;
     }
-    return { true, opponentMove() };
+    return opponentMove();
 }
 
-GameOutcome GameModel::newGame()
+auto GameModel::newGame() -> std::expected<GameOutcome, GameError>
 {
     m_table.reset();
-    return m_humanStarts ? GameOutcome::None : opponentMove();
+    if (m_humanStarts) {
+        return GameOutcome::None;
+    }
+    return opponentMove();
 }
 
-GameOutcome GameModel::setHumanStarts(const bool humanStarts)
+auto GameModel::setHumanStarts(const bool humanStarts) -> std::expected<GameOutcome, GameError>
 {
     m_humanStarts = humanStarts;
     if (m_table.getTableState() == TableState::AnybodyToPlace) {

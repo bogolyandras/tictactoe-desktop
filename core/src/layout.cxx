@@ -45,7 +45,7 @@ void Layout::RecalculateLayout()
 
 	for (int i = 0; i < fieldsY; i++) {
 		for (int j = 0; j < fieldsX; j++) {
-			const size_t index = positionToIndex(Position(j, i));
+			const size_t index = positionToIndex(Position(j, i)).value();
 			fields[index].positionX = j * commonFieldStructure.size + commonFieldStructure.offsetX;
 			fields[index].positionY = i * commonFieldStructure.size + commonFieldStructure.offsetY;
 			fields[index].cursorOver = cursorPositionAsIndex() == index;
@@ -55,7 +55,8 @@ void Layout::RecalculateLayout()
 }
 
 size_t Layout::cursorPositionAsIndex() {
-	return positionToIndex(cursorPosition);
+	// The cursor is clamped to the table by the OnKeyPress* handlers.
+	return positionToIndex(cursorPosition).value();
 }
 
 
@@ -93,8 +94,12 @@ auto Layout::mousePositionAsIndex() -> std::optional<size_t>
 	{
 		return std::nullopt;
 	}
-	const Position position = mouse_position.value();
-	return positionToIndex(position);
+	// The mouse can sit exactly on the far edge of the table, which maps to no field.
+	const auto index = positionToIndex(mouse_position.value());
+	if (!index) {
+		return std::nullopt;
+	}
+	return *index;
 }
 
 void Layout::OnKeyPressUp() {

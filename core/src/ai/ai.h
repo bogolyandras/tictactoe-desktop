@@ -5,7 +5,7 @@
 
 class Ai {
 public:
-	virtual Position calculateAnswer(TableView* tableView) = 0;
+	[[nodiscard]] virtual auto calculateAnswer(TableView* tableView) -> std::expected<Position, AiError> = 0;
 
 };
 

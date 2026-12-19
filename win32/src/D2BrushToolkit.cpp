@@ -17,7 +17,7 @@ namespace direct2d
         ID2D1Factory* pFactoryResult = nullptr;
         if (const HRESULT result = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &pFactoryResult); FAILED(result))
         {
-            return std::unexpected(Win32Error::fromLastError());
+            return Win32Error::fromHresult(result);
         }
         return pFactoryResult;
     }
@@ -27,7 +27,7 @@ namespace direct2d
         RECT rc;
         if (!GetClientRect(m_hwnd, &rc))
         {
-            return std::unexpected(Win32Error::fromLastError());
+            return Win32Error::fromLastError();
         }
         return D2D1::SizeU(rc.right, rc.bottom);
     }
@@ -42,7 +42,7 @@ namespace direct2d
 
         if (FAILED(result))
         {
-            return Win32Error::fromLastError();
+            return Win32Error::fromHresult(result);
         }
         return pRenderTargetResult;
     }
@@ -52,7 +52,7 @@ namespace direct2d
         ID2D1SolidColorBrush* pBrushResult = nullptr;
         if (const HRESULT result = renderTarget->CreateSolidColorBrush(color, &pBrushResult); FAILED(result))
         {
-            return Win32Error::fromLastError();
+            return Win32Error::fromHresult(result);
         }
         return pBrushResult;
     }

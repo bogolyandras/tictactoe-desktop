@@ -18,8 +18,12 @@ public:
 		return table->fieldsY;
 	}
 
-	FieldView get(Position position) {
-		FieldState state = table->get(position);
+	auto get(Position position) -> std::expected<FieldView, OutOfBounds> {
+		const auto stateResult = table->get(position);
+		if (!stateResult) {
+			return std::unexpected(stateResult.error());
+		}
+		const FieldState state = *stateResult;
 		if (state == FieldState::Empty) {
 			return FieldView::Empty;
 		}

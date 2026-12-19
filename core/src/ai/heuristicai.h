@@ -172,7 +172,7 @@ inline size_t positionToIndex(size_t fieldsX, size_t fieldsY, Position position)
 
 class HeuristicAi : public Ai {
 public:
-	Position calculateAnswer(TableView* tableView);
+	auto calculateAnswer(TableView* tableView) -> std::expected<Position, AiError> override;
 private:
 	ThreatCombo calculateThreats(PositionIndexCombinedContainer c, size_t fieldsX, size_t fieldsY, std::shared_ptr<const FieldView[]> table);
 };
