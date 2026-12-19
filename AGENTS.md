@@ -16,7 +16,7 @@ cmake --build build
 ```
 
 - `WIN32` builds `core` + `win32` (target `TicTacToeWin32`; links Direct2D and ComCtl32). MinGW is supported (`-municode`).
-- `UNIX` builds `core` + `gtk4` (target `TicTacToeGtk4`); requires pkg-config packages `gtk4` and `gtkmm-4.0`.
+- `UNIX` builds `core` + `gtk4` (target `TicTacToeGtk4`); requires pkg-config packages `gtk4` (>= 4.14) and `libadwaita-1` (>= 1.5).
 - Cross-compile the Win32 app from Linux with `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.toolchain.cmake`.
 - Single target: `cmake --build build --target TicTacToeCore`.
 
@@ -33,6 +33,6 @@ Three CMake subprojects; `core` is a static library (`TicTacToeCore`) that expor
   - `gridgeometry.h`: `GridGeometry`, pixel geometry, keyboard cursor and mouse hover; knows nothing about the game.
   - `GameModel` (`gamemodel.h`): the single entry point frontends use and the only code that moves information between `Board` and `Ai`. The human plays `Naught`; `placeHuman` places the mark, lets the AI answer and returns a `TurnResult` (the new moves, outcome, winning cells). If the AI fails or answers with a move the board rejects, the model is *faulted*: it returns a `GameError` (`AiFailed`/`AiInvalidMove`, with position, cause and move number; see `describe()`) until `newGame()`.
 - **`win32/`** – Win32 + Direct2D frontend (`winmain.cxx` window proc, `mainwindowlogic.*` glue to `GameModel`/`GridGeometry`, `D2BrushToolkit` drawing helpers, resources/manifest under `resource/`).
-- **`gtk4/`** – GTK4/gtkmm frontend (`gtkmain.cxx`); placeholder for now, not yet ported to the new core API (still includes the removed `table.h`).
+- **`gtk4/`** – GTK4 + libadwaita frontend, plain C API from C++ (see `gtk4/PLAN.md`): `gtkmain.cxx` (app), `mainwindow.*` (window, header bar), `boardwidget.*` (GObject widget that owns `GameModel`/`GridGeometry`, paints with GSK, handles input), `glibutil.h` (signal/refcount helpers).
 
 When changing game rules or AI, edit `core/` only; frontends should just call `GameModel` and draw `model.board()` with `GridGeometry`.

@@ -1,26 +1,13 @@
+#include <adwaita.h>
 
-//TicTacToe core library
-#include <layout.h>
-#include <table.h>
-#include <ai/heuristicai.h>
+#include "glibutil.h"
+#include "mainwindow.h"
 
-#include <gtkmm.h>
-
-class MyWindow : public Gtk::Window
+int main(int argc, char** argv)
 {
-public:
-  MyWindow();
-};
-
-MyWindow::MyWindow()
-{
-  set_title("TicTacToe");
-  set_default_size(200, 200);
-}
-
-int main(int argc, char* argv[])
-{
-  auto app = Gtk::Application::create("com.bogolyandras.tictactoe");
-
-  return app->make_window_and_run<MyWindow>(argc, argv);
+    ObjectPtr<AdwApplication> app(adw_application_new("com.bogolyandras.tictactoe", G_APPLICATION_DEFAULT_FLAGS));
+    Signal<void(GApplication*)>::connect(app.get(), "activate", [](GApplication* application) {
+        gtk_window_present(main_window_new(GTK_APPLICATION(application)));
+    });
+    return g_application_run(G_APPLICATION(app.get()), argc, argv);
 }
