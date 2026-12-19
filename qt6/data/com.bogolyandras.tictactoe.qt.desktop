@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tic-Tac-Toe
+Name[hu]=Amőba
+Comment=Five-in-a-row on a configurable board against a computer opponent
+Comment[hu]=Ötödik jel nyer: amőba beállítható táblán, számítógép ellen
+Exec=tictactoe-qt
+Icon=com.bogolyandras.tictactoe.qt
+Terminal=false
+Categories=Qt;Game;BoardGame;
+Keywords=tictactoe;gomoku;noughts;crosses;

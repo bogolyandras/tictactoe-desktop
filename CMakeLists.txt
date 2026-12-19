@@ -17,6 +17,17 @@ if (UNIX)
     add_subdirectory(gtk4)
 endif (UNIX)
 
+# Qt Widgets frontend (Linux, Windows, macOS); built when Qt 6 Widgets and LinguistTools are found.
+option(BUILD_QT6 "Build the Qt 6 Widgets frontend" ON)
+if (BUILD_QT6)
+    find_package(Qt6 6.5 QUIET COMPONENTS Widgets LinguistTools)
+    if (Qt6_FOUND)
+        add_subdirectory(qt6)
+    else ()
+        message(STATUS "Qt 6 Widgets not found: skipping the Qt frontend")
+    endif ()
+endif ()
+
 # Packaging (Linux): `cpack -G RPM` or `cpack -G DEB` after building.
 if (UNIX AND NOT APPLE)
     set(CPACK_PACKAGE_NAME "tictactoe-gtk")
