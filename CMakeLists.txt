@@ -13,9 +13,10 @@ add_subdirectory(core)
 if (WIN32)
     add_subdirectory(win32)
 endif (WIN32)
-if (UNIX)
+option(BUILD_GTK4 "Build the GTK4 + libadwaita frontend (Unix)" ON)
+if (UNIX AND BUILD_GTK4)
     add_subdirectory(gtk4)
-endif (UNIX)
+endif ()
 
 # Qt Widgets frontend (Linux, Windows, macOS); built when Qt 6 Widgets and LinguistTools are found.
 option(BUILD_QT6 "Build the Qt 6 Widgets frontend" ON)

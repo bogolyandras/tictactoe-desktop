@@ -19,6 +19,7 @@ modules:
     buildsystem: cmake-ninja
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_QT6=OFF
     sources:
       # Local checkout. For Flathub, replace with a `type: git` source
       # (url + tag) once a release is tagged.
@@ -28,6 +29,7 @@ modules:
           - .git
           - build
           - build-flatpak
+          - build-flatpak-qt
           - .flatpak-builder
           - out
           - cmake-build-debug

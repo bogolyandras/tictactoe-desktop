@@ -1,0 +1,37 @@
+# Local build:
+#   flatpak install --user flathub org.kde.Platform//6.11 org.kde.Sdk//6.11
+#   flatpak-builder --user --install --force-clean build-flatpak-qt \
+#       packaging/flatpak/com.bogolyandras.tictactoe.qt.yml
+#   flatpak run com.bogolyandras.tictactoe.qt
+app-id: com.bogolyandras.tictactoe.qt
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+command: tictactoe-qt
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+
+modules:
+  - name: tictactoe
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      # The KDE runtime ships no GTK4/libadwaita.
+      - -DBUILD_GTK4=OFF
+    sources:
+      # Local checkout. For Flathub, replace with a `type: git` source
+      # (url + tag) once a release is tagged.
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - build
+          - build-flatpak
+          - build-flatpak-qt
+          - .flatpak-builder
+          - out
+          - cmake-build-debug
