@@ -24,12 +24,15 @@ cmake --build build
 
 Three CMake subprojects; `core` is a static library (`TicTacToeCore`) that exports its `src/` as a public include dir, so frontends include headers like `"gamemodel.h"` and `"ai/heuristicai.h"` directly. Core has no UI dependencies; each frontend does its own rendering and input.
 
-- **`core/`** – platform-independent logic:
-  - `basetable.h`: `Position` and the template `TableLayoutBase<T>` (owns the `fields` array and bounds-checked `positionToIndex`). `Table` (game state, `FieldState`) and `Layout` (pixel geometry, cursor/mouse hover state) both derive from it, so they share the same fieldsX × fieldsY indexing.
-  - `Table`: precomputes all winning line combinations (`getComboContainer()`), which the AI reuses.
-  - `GameModel` (`gamemodel.h`): the single entry point frontends use. The human plays `Naught`; `placeHuman` places the mark then immediately runs the AI reply and returns a `GameOutcome`. `newGame`/`setHumanStarts` make the AI open when the human doesn't start.
-  - `ai/`: `Ai` interface, `TableView` (an AI-side view of the table with `Mine`/`Theirs`/`Empty` perspective, decoupled from `Table`), and `HeuristicAi`, which tries every empty cell, scores the change in threat counts (`Threat`/`ThreatCombo`, by line length) over all winning combinations, sorts, and picks the best.
-- **`win32/`** – Win32 + Direct2D frontend (`winmain.cxx` window proc, `mainwindowlogic.*` glue to `GameModel`/`Layout`, `D2BrushToolkit` drawing helpers, resources/manifest under `resource/`).
-- **`gtk4/`** – GTK4/gtkmm frontend (`gtkmain.cxx`).
+- **`core/`** – platform-independent logic. Three independent state holders, linked only by `Move` events:
+  - `grid.h`: `Position`, `Mark`/`Cell`, `Move`, `Grid` (dimensions + row-major indexing).
+  - `winlines.h`: `WinLines`, every possible winning row (`WinLength` = 5) plus the rows through each cell; depends only on the grid, built once and shared immutably.
+  - `board.h`: `Board`, the rules authority: cells, move history, status, `place(Move)`. Knows nothing about the AI or the UI.
+  - `ai/ai.h`: `Ai` is stateful and keeps its own representation; `newGame(lines, side)`, then `play(opponentMove)` reports the opponent's move and returns the answer (the AI applies its own answer to itself). `HeuristicAi` keeps per-row mark counters and scores only the rows through each candidate.
+  - The UI keeps no copy of the game: frontends draw straight from `GameModel::board()` (const) — `cellAt`, `lastMove`, `isWinningCell` — and use `TurnResult` only for the new moves and the outcome.
+  - `gridgeometry.h`: `GridGeometry`, pixel geometry, keyboard cursor and mouse hover; knows nothing about the game.
+  - `GameModel` (`gamemodel.h`): the single entry point frontends use and the only code that moves information between `Board` and `Ai`. The human plays `Naught`; `placeHuman` places the mark, lets the AI answer and returns a `TurnResult` (the new moves, outcome, winning cells). If the AI fails or answers with a move the board rejects, the model is *faulted*: it returns a `GameError` (`AiFailed`/`AiInvalidMove`, with position, cause and move number; see `describe()`) until `newGame()`.
+- **`win32/`** – Win32 + Direct2D frontend (`winmain.cxx` window proc, `mainwindowlogic.*` glue to `GameModel`/`GridGeometry`, `D2BrushToolkit` drawing helpers, resources/manifest under `resource/`).
+- **`gtk4/`** – GTK4/gtkmm frontend (`gtkmain.cxx`); placeholder for now, not yet ported to the new core API (still includes the removed `table.h`).
 
-When changing game rules or AI, edit `core/` only; frontends should just call `GameModel` and render `Table` + `Layout`.
+When changing game rules or AI, edit `core/` only; frontends should just call `GameModel` and draw `model.board()` with `GridGeometry`.

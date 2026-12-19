@@ -1,9 +1,27 @@
 #include "mainwindowlogic.h"
 
+namespace {
+
+constexpr int FieldsX = 35;
+constexpr int FieldsY = 25;
+
+std::wstring toWide(const std::string& text)
+{
+    if (text.empty()) {
+        return {};
+    }
+    const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    std::wstring wide(length, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), wide.data(), length);
+    return wide;
+}
+
+}
+
 MainWindowLogic::MainWindowLogic(const HWND m_hwnd) :
     m_hwnd{ m_hwnd },
-    layout(35, 25),
-    model(35, 25)
+    model(FieldsX, FieldsY),
+    geometry(model.board().grid())
 {}
 
 auto MainWindowLogic::Create(const HWND m_hwnd) -> std::expected<std::unique_ptr<MainWindowLogic>, Win32Error>
@@ -22,7 +40,7 @@ auto MainWindowLogic::Create(const HWND m_hwnd) -> std::expected<std::unique_ptr
 void MainWindowLogic::CalculateLayout()
 {
     D2D1_SIZE_F size = brush_toolkit.pRenderTarget->GetSize();
-    layout.ChangeSize(size.width, size.height);
+    geometry.changeSize(size.width, size.height);
 }
 
 void MainWindowLogic::OnPaint()
@@ -34,37 +52,36 @@ void MainWindowLogic::OnPaint()
 
     brush_toolkit.pRenderTarget->Clear(D2D1::ColorF(D2D1::ColorF::White));
 
-    for (size_t i = 0; i < layout.numberOfFields; i++) {
+    const Board& board = model.board();
+    const Grid& grid = board.grid();
+    const std::optional<Move> lastMove = board.lastMove();
+    const std::optional<Position> hovered = geometry.hovered();
+    const D2D1_SIZE_F targetSize = brush_toolkit.pRenderTarget->GetSize();
+    const float minSize = std::min(targetSize.width, targetSize.height);
+    const float border = minSize / 400;
+    const float halfBorder = minSize / 800;
 
-        D2D1_RECT_F rect = D2D1::RectF(layout.fields[i].positionX,
-            layout.fields[i].positionY,
-            layout.fields[i].positionX + layout.commonFieldStructure.size,
-            layout.fields[i].positionY + layout.commonFieldStructure.size
-        );
+    for (size_t i = 0; i < grid.cellCount(); i++) {
+        const Position position = grid.position(i);
+        const CellRect cell = geometry.cellRect(position);
+
+        D2D1_RECT_F rect = D2D1::RectF(cell.x, cell.y, cell.x + cell.size, cell.y + cell.size);
         brush_toolkit.pRenderTarget->FillRectangle(rect, brush_toolkit.borderBrush.get());
 
-        D2D1_SIZE_F size = brush_toolkit.pRenderTarget->GetSize();
-        const float minSize = std::min(size.width, size.height);
-
-        const float border = minSize / 400;
-        const float halfBorder = minSize / 800;
-        rect = D2D1::RectF(layout.fields[i].positionX + halfBorder,
-            layout.fields[i].positionY + halfBorder,
-            layout.fields[i].positionX + layout.commonFieldStructure.size - halfBorder,
-            layout.fields[i].positionY + layout.commonFieldStructure.size - halfBorder
-        );
+        rect = D2D1::RectF(cell.x + halfBorder, cell.y + halfBorder,
+            cell.x + cell.size - halfBorder, cell.y + cell.size - halfBorder);
 
         ID2D1SolidColorBrush* selectedBackgroundBrushP;
-        if (layout.fields[i].cursorOver) {
+        if (geometry.cursor() == position) {
             selectedBackgroundBrushP = brush_toolkit.cursorSelectedBackgroundBrush.get();
         }
-        else if (layout.fields[i].mouseOver) {
+        else if (hovered == position) {
             selectedBackgroundBrushP = brush_toolkit.mouseOverBackgroundBrush.get();
         }
-        else if (model.table().fields[i].lastMove) {
+        else if ((lastMove && lastMove->position == position)) {
             selectedBackgroundBrushP = brush_toolkit.lastMoveBackgroundBrush.get();
         }
-        else if (model.table().fields[i].highlight) {
+        else if (board.isWinningCell(i)) {
             selectedBackgroundBrushP = brush_toolkit.highLightBackgroundBrush.get();
         }
         else {
@@ -73,27 +90,27 @@ void MainWindowLogic::OnPaint()
 
         brush_toolkit.pRenderTarget->FillRectangle(rect, selectedBackgroundBrushP);
 
-        if (model.table().fields[i].fieldState == FieldState::Naught) {
-            const float x = layout.fields[i].positionX + (layout.commonFieldStructure.size / 2.0f);
-            const float y = layout.fields[i].positionY + (layout.commonFieldStructure.size / 2.0f);
-            const float radius = std::min(layout.commonFieldStructure.size / 2.0f, layout.commonFieldStructure.size / 2.0f);
+        if (board.cellAt(i) == Cell::Naught) {
+            const float x = cell.x + (cell.size / 2.0f);
+            const float y = cell.y + (cell.size / 2.0f);
+            const float radius = cell.size / 2.0f;
 
             D2D1_ELLIPSE ellipse = D2D1::Ellipse(D2D1::Point2F(x, y), radius, radius);
             brush_toolkit.pRenderTarget->FillEllipse(ellipse, brush_toolkit.player1Brush.get());
             ellipse = D2D1::Ellipse(D2D1::Point2F(x, y), radius * 0.8f, radius * 0.8f);
             brush_toolkit.pRenderTarget->FillEllipse(ellipse, brush_toolkit.backgroundBrush.get());
         }
-        else if (model.table().fields[i].fieldState == FieldState::Cross) {
+        else if (board.cellAt(i) == Cell::Cross) {
             brush_toolkit.pRenderTarget->DrawLine(
-                D2D1::Point2F(layout.fields[i].positionX, layout.fields[i].positionY),
-                D2D1::Point2F(layout.fields[i].positionX + layout.commonFieldStructure.size, layout.fields[i].positionY + layout.commonFieldStructure.size),
+                D2D1::Point2F(cell.x, cell.y),
+                D2D1::Point2F(cell.x + cell.size, cell.y + cell.size),
                 brush_toolkit.player2Brush.get(),
                 1.5f
             );
 
             brush_toolkit.pRenderTarget->DrawLine(
-                D2D1::Point2F(layout.fields[i].positionX, layout.fields[i].positionY + layout.commonFieldStructure.size),
-                D2D1::Point2F(layout.fields[i].positionX + layout.commonFieldStructure.size, layout.fields[i].positionY),
+                D2D1::Point2F(cell.x, cell.y + cell.size),
+                D2D1::Point2F(cell.x + cell.size, cell.y),
                 brush_toolkit.player2Brush.get(),
                 border
             );
@@ -135,53 +152,49 @@ void MainWindowLogic::OnClose()
 
 void MainWindowLogic::OnKeyPressUp()
 {
-    layout.OnKeyPressUp();
+    geometry.moveCursor(0, -1);
 }
 
 void MainWindowLogic::OnKeyPressDown()
 {
-    layout.OnKeyPressDown();
+    geometry.moveCursor(0, 1);
 }
 
 void MainWindowLogic::OnKeyPressLeft()
 {
-    layout.OnKeyPressLeft();
+    geometry.moveCursor(-1, 0);
 }
 
 void MainWindowLogic::OnKeyPressRight()
 {
-    layout.OnKeyPressRight();
+    geometry.moveCursor(1, 0);
 }
 
 void MainWindowLogic::OnKeyPressPlace()
 {
-    handlePosition(layout.cursorPosition);
+    handlePosition(geometry.cursor());
 }
 
 void MainWindowLogic::OnNew()
 {
-    const auto outcome = model.newGame();
-    InvalidateRect(m_hwnd, NULL, FALSE);
-    reportOutcome(outcome);
+    handleResult(model.newGame());
 }
 
 void MainWindowLogic::OnIAmStartingTheGameChange(bool newValue)
 {
     // Starts a new game if the table is untouched, letting the AI open.
-    const auto outcome = model.setHumanStarts(newValue);
-    InvalidateRect(m_hwnd, NULL, FALSE);
-    reportOutcome(outcome);
+    handleResult(model.setHumanStarts(newValue));
 }
 
 void MainWindowLogic::OnMouseMove(int positionX, int positionY)
 {
-    layout.OnMouseMove(positionX, positionY);
+    geometry.onMouseMove(positionX, positionY);
 }
 
 void MainWindowLogic::OnMouseClick(int positionX, int positionY)
 {
-    layout.OnMouseMove(positionX, positionY);
-    const auto p = layout.mousePosition();
+    geometry.onMouseMove(positionX, positionY);
+    const auto p = geometry.hovered();
     if (!p.has_value())
     {
         return;
@@ -191,38 +204,37 @@ void MainWindowLogic::OnMouseClick(int positionX, int positionY)
 
 void MainWindowLogic::handlePosition(Position p)
 {
-    const auto result = model.placeHuman(p);
-    if (!result) {
-        switch (result.error()) {
-        case GameError::OutOfBounds:
-        case GameError::GameOver:
-        case GameError::NotYourTurn:
-        case GameError::CellOccupied:
-            // The click was rejected and nothing changed: ignore it, like any invalid click.
-            return;
-        case GameError::NoMovesLeft:
-            // The human's move was placed and the board is now full.
-            InvalidateRect(m_hwnd, NULL, FALSE);
-            break;
-        }
-    }
-    reportOutcome(result);
+    handleResult(model.placeHuman(p));
 }
 
-void MainWindowLogic::reportOutcome(const std::expected<GameOutcome, GameError>& result)
+void MainWindowLogic::handleResult(const std::expected<TurnResult, GameError>& result)
 {
     if (!result) {
-        if (result.error() == GameError::NoMovesLeft) {
-            MessageBox(m_hwnd, L"The board is full: no moves left.", L"Report on game state change", MB_OK);
+        if (result.error().isRejectedHumanMove()) {
+            // The click was rejected and nothing changed: ignore it, like any invalid click.
+            return;
         }
+        // The AI broke down, possibly after the human's move was placed: redraw what the
+        // board holds, then report.
+        InvalidateRect(m_hwnd, NULL, FALSE);
+        const std::wstring message = toWide(describe(result.error()));
+        MessageBox(m_hwnd, message.c_str(), L"Internal error: start a new game", MB_OK | MB_ICONERROR);
         return;
     }
 
-    const GameOutcome outcome = *result;
-    if (outcome == GameOutcome::HumanWon) {
+    InvalidateRect(m_hwnd, NULL, FALSE);
+
+    switch (result->outcome) {
+    case GameOutcome::HumanWon:
         MessageBox(m_hwnd, L"You won!", L"Report on game state change", MB_OK);
-    }
-    else if (outcome == GameOutcome::HumanLost) {
+        break;
+    case GameOutcome::HumanLost:
         MessageBox(m_hwnd, L"You lost!", L"Report on game state change", MB_OK);
+        break;
+    case GameOutcome::Draw:
+        MessageBox(m_hwnd, L"The board is full: it's a draw.", L"Report on game state change", MB_OK);
+        break;
+    case GameOutcome::None:
+        break;
     }
 }

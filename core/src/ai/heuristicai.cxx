@@ -1,110 +1,106 @@
-
 #include "heuristicai.h"
 
-auto HeuristicAi::calculateAnswer(TableView* tableView) -> std::expected<Position, AiError> {
-
-	const PositionIndexCombinedContainer c = tableView->getPositionIndexCombinedContainer();
-
-	//Make a copy from the original table
-	const int fieldsX = tableView->fieldsX();
-	const int fieldsY = tableView->fieldsY();
-	const std::shared_ptr<FieldView[]> originalTable(new FieldView[(size_t)fieldsX * fieldsY]);
-	const std::shared_ptr<FieldView[]> demonstrativeTable(new FieldView[(size_t)fieldsX * fieldsY]);
-
-	std::list<std::tuple<size_t, Position>> possibleMoves;
-	for (int i = 0; i < fieldsX; i++) {
-		for (int j = 0; j < fieldsY; j++) {
-			const Position p(i, j);
-			const size_t index = positionToIndex(fieldsX, fieldsY, p);
-			const auto fieldView = tableView->get(p);
-			if (!fieldView) {
-				return std::unexpected(AiError::OutOfBounds);
-			}
-			const FieldView fw = *fieldView;
-			originalTable[index] = fw;
-			demonstrativeTable[index] = fw;
-			if (fw == FieldView::Empty) {
-				possibleMoves.push_back({ index, p });
-			}
+bool ThreatProfile::isBetter(const ThreatProfile& a, const ThreatProfile& b)
+{
+	for (int k = WinLength; k >= 0; k--) {
+		if (a.theirs[k] != b.theirs[k]) {
+			return a.theirs[k] < b.theirs[k];
+		}
+		if (a.mine[k] != b.mine[k]) {
+			return a.mine[k] > b.mine[k];
 		}
 	}
-
-	if (possibleMoves.empty()) {
-		return std::unexpected(AiError::NoMovesLeft);
-	}
-	std::list<ThreatComboWithPosition> threatList;
-
-	const ThreatCombo originalThreatCombo = calculateThreats(c, fieldsX, fieldsY, originalTable);
-	{
-		std::list<std::tuple<size_t, Position>>::iterator it;
-		int i;
-
-		for (i = 0, it = possibleMoves.begin(); it != possibleMoves.end(); it++, i++)
-		{
-			const size_t index = std::get<0>(*it);
-			const Position position = std::get<1>(*it);
-
-			demonstrativeTable[index] = FieldView::Mine;
-			const ThreatCombo diffThreadCombo = calculateThreats(c, fieldsX, fieldsY, demonstrativeTable);
-			demonstrativeTable[index] = FieldView::Empty;
-
-			threatList.push_back(ThreatComboWithPosition((diffThreadCombo - originalThreatCombo), position));
-		}
-
-	}
-
-	threatList.sort();
-
-	return threatList.back().position;
+	return false;
 }
 
-inline ThreatCombo HeuristicAi::calculateThreats(
-	const PositionIndexCombinedContainer c,
-	const size_t fieldsX, const size_t fieldsY,
-	std::shared_ptr<const FieldView[]> table) {
+namespace {
 
-	ThreatCombo aggregatedThreatCombo;
+// Adds (sign = +1) or removes (sign = -1) the contribution of one row.
+void addLine(ThreatProfile& profile, const int mine, const int theirs, const int sign)
+{
+	if (theirs == 0) {
+		profile.mine[0] += sign;
+		for (int k = 1; k <= mine; k++) {
+			profile.mine[k] += sign;
+		}
+	}
+	if (mine == 0) {
+		profile.theirs[0] += sign;
+		for (int k = 1; k <= theirs; k++) {
+			profile.theirs[k] += sign;
+		}
+	}
+}
 
-	for (int i = 0; i < c.positionAndIndexCombinationsSize; i++) {
-		ThreatCombo tc;
-		bool canPoseThreatToOpponent = true;
-		bool canOpponentPoseThreat = true;
-		int threatToOpponent = 0;
-		int threatFromOpponent = 0;
-		for (int j = 0; j < getNumberOfPositionsToCheck(); j++) {
-			const size_t index = positionToIndex(fieldsX, fieldsY, c.positionCombinations[i].positions[j]);
-			if (table[index] == FieldView::Mine) {
-				canOpponentPoseThreat = false;
-				threatToOpponent++;
-			}
-			else if (table[index] == FieldView::Opponent) {
-				canPoseThreatToOpponent = false;
-				threatFromOpponent++;
-			}
-		}
+}
 
-		if (canPoseThreatToOpponent) {
-			tc.threatPosedToOpponent.values[0]++;
+void HeuristicAi::newGame(std::shared_ptr<const WinLines> lines, const Mark)
+{
+	m_lines = std::move(lines);
+	m_freeCells = m_lines->grid().cellCount();
+	m_occupied.assign(m_freeCells, false);
+	m_mineInLine.assign(m_lines->all().size(), 0);
+	m_theirsInLine.assign(m_lines->all().size(), 0);
+}
+
+void HeuristicAi::apply(const size_t cellIndex, const bool mine)
+{
+	m_occupied[cellIndex] = true;
+	m_freeCells--;
+	for (const uint32_t id : m_lines->through(cellIndex)) {
+		(mine ? m_mineInLine : m_theirsInLine)[id]++;
+	}
+}
+
+// The change of the whole table's profile if I placed on the (empty) cell.
+ThreatProfile HeuristicAi::scoreOf(const size_t cellIndex) const
+{
+	ThreatProfile change;
+	for (const uint32_t id : m_lines->through(cellIndex)) {
+		const int mine = m_mineInLine[id];
+		const int theirs = m_theirsInLine[id];
+		addLine(change, mine, theirs, -1);
+		addLine(change, mine + 1, theirs, +1);
+	}
+	return change;
+}
+
+auto HeuristicAi::play(const std::optional<Position> opponent) -> std::expected<Position, AiError>
+{
+	if (!m_lines) {
+		return std::unexpected(AiError::NotStarted);
+	}
+	const Grid& grid = m_lines->grid();
+
+	if (opponent) {
+		const auto index = grid.index(*opponent);
+		if (!index || m_occupied[*index]) {
+			return std::unexpected(AiError::InvalidOpponentMove);
 		}
-		else {
-			threatToOpponent = 0;
-		}
-		if (canOpponentPoseThreat) {
-			tc.threatPosedFromOpponent.values[0]++;
-		}
-		else {
-			threatFromOpponent = 0;
-		}
-		for (int j = 0; j < getNumberOfPositionsToCheck(); j++) {
-			if (canPoseThreatToOpponent && j < threatToOpponent) {
-				tc.threatPosedToOpponent.values[j + 1]++;
-			}
-			if (canOpponentPoseThreat && j < threatFromOpponent) {
-				tc.threatPosedFromOpponent.values[j + 1]++;
-			}
-		}
-		aggregatedThreatCombo = aggregatedThreatCombo + tc;
+		apply(*index, false);
 	}
 
-	return aggregatedThreatCombo;
+	if (m_freeCells == 0) {
+		return std::unexpected(AiError::NoMovesLeft);
+	}
+
+	std::optional<size_t> best;
+	ThreatProfile bestScore;
+	// Column by column; among equally good cells the last one wins.
+	for (int x = 0; x < grid.width(); x++) {
+		for (int y = 0; y < grid.height(); y++) {
+			const size_t index = *grid.index({ x, y });
+			if (m_occupied[index]) {
+				continue;
+			}
+			const ThreatProfile score = scoreOf(index);
+			if (!best || !ThreatProfile::isBetter(bestScore, score)) {
+				best = index;
+				bestScore = score;
+			}
+		}
+	}
+
+	apply(*best, true);
+	return grid.position(*best);
 }

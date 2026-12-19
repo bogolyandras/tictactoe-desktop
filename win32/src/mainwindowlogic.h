@@ -8,8 +8,8 @@
 #include <string>
 
 //TicTacToe core library
-#include <layout.h>
 #include <gamemodel.h>
+#include <gridgeometry.h>
 
 class MainWindowLogic
 {
@@ -21,11 +21,12 @@ class MainWindowLogic
 
     int32_t times = 0;
 
-    Layout layout;
     GameModel model;
+    GridGeometry geometry;   // built from the model's grid, so the two always agree
 
     void handlePosition(Position p);
-    void reportOutcome(const std::expected<GameOutcome, GameError>& result);
+    // Shows the result of a model operation, or the error it ended with.
+    void handleResult(const std::expected<TurnResult, GameError>& result);
 public:
     static auto Create(HWND m_hwnd) -> std::expected<std::unique_ptr<MainWindowLogic>, Win32Error>;
 

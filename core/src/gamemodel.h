@@ -2,37 +2,46 @@
 #define GAMEMODEL_H
 
 #include <expected>
+#include <memory>
+#include <optional>
 
+#include "ai/ai.h"
+#include "board.h"
 #include "errors.h"
-#include "table.h"
-#include "ai/heuristicai.h"
+#include "turnresult.h"
+#include "winlines.h"
 
-enum class GameOutcome { None, HumanWon, HumanLost };
-
-// Pure game logic: no windowing / UI dependencies.
+// Pure game logic: no windowing / UI dependencies. It owns the board (the rules) and an AI,
+// and is the only code that moves information between them.
 class GameModel
 {
-    Table m_table;
-    HeuristicAi m_ai;
+    std::shared_ptr<const WinLines> m_lines;
+    Board m_board;
+    std::unique_ptr<Ai> m_ai;
+    Mark m_humanMark = Mark::Naught;
     bool m_humanStarts = true;
+    std::optional<GameError> m_fault;
 
-    [[nodiscard]] auto opponentMove() -> std::expected<GameOutcome, GameError>;
+    [[nodiscard]] auto fault(GameError error) -> std::unexpected<GameError>;
+    [[nodiscard]] auto answer(TurnResult turn, std::optional<Position> humanMove) -> std::expected<TurnResult, GameError>;
 
 public:
-    GameModel(int fieldsX, int fieldsY);
+    // Plays against the given AI, a HeuristicAi by default.
+    GameModel(int fieldsX, int fieldsY, std::unique_ptr<Ai> ai = nullptr);
 
-    // Places the human mark (Naught), then lets the AI answer.
+    // Places the human mark, then lets the AI answer.
     // Errors: OutOfBounds, GameOver, NotYourTurn, CellOccupied (the human's move was
-    // rejected, nothing changed); NoMovesLeft (the human's move was placed, the board is full).
-    [[nodiscard]] auto placeHuman(Position p) -> std::expected<GameOutcome, GameError>;
-    // Resets the table; the AI opens if the human does not start.
-    // Errors: NoMovesLeft (only possible if the AI cannot open on the fresh table).
-    [[nodiscard]] auto newGame() -> std::expected<GameOutcome, GameError>;
-    // Restarts the game only if the table is untouched. Errors: as newGame.
-    [[nodiscard]] auto setHumanStarts(bool humanStarts) -> std::expected<GameOutcome, GameError>;
-    bool humanStarts() const { return m_humanStarts; }
+    // rejected, nothing changed); AiFailed, AiInvalidMove (the human's move was placed,
+    // the AI broke down: the game is faulted until newGame()).
+    [[nodiscard]] auto placeHuman(Position p) -> std::expected<TurnResult, GameError>;
+    // Resets the board and the AI; the AI opens if the human does not start.
+    // Errors: AiFailed, AiInvalidMove.
+    [[nodiscard]] auto newGame() -> std::expected<TurnResult, GameError>;
+    // Restarts the game only if the board is untouched. Errors: as newGame.
+    [[nodiscard]] auto setHumanStarts(bool humanStarts) -> std::expected<TurnResult, GameError>;
+    [[nodiscard]] bool humanStarts() const { return m_humanStarts; }
 
-    Table& table() { return m_table; }
+    [[nodiscard]] const Board& board() const { return m_board; }
 };
 
 #endif // GAMEMODEL_H

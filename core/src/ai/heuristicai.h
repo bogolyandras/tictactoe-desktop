@@ -3,178 +3,38 @@
 
 #include "ai.h"
 
-#include <memory>
-#include <list>
-#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <vector>
 
-struct Threat {
+// How many winning rows are still open, counted by how many marks they hold:
+// index 0 = every open row, index k = open rows holding at least k marks.
+using ThreatHistogram = std::array<int, WinLength + 1>;
 
-	int values[getNumberOfPositionsToCheck() + 1];
-	
-	Threat() {
-		for (int i = 0; i < getNumberOfPositionsToCheck() + 1; i++) {
-			values[i] = 0;
-		}
-	}
+struct ThreatProfile {
+	ThreatHistogram mine{};     // rows only I can still complete
+	ThreatHistogram theirs{};   // rows only the opponent can still complete
 
-	Threat(const Threat& t) {
-		for (int i = 0; i < getNumberOfPositionsToCheck() + 1; i++) {
-			values[i] = t.values[i];
-		}
-	}
-
-	Threat& operator=(const Threat& a)
-	{
-		for (int i = 0; i < getNumberOfPositionsToCheck() + 1; i++) {
-			values[i] = a.values[i];
-		}
-		return *this;
-	}
-
-	bool operator==(const Threat a) const {
-		for (int i = 0; i < getNumberOfPositionsToCheck() + 1; i++) {
-			if (values[i] != a.values[i]) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	bool operator!=(Threat a) const {
-		return !operator==(a);
-	}
-
-	Threat operator+(const Threat& a) const
-	{
-		Threat b;
-		for (int i = 0; i < getNumberOfPositionsToCheck() + 1; i++) {
-			b.values[i] = values[i] + a.values[i];
-		}
-		return b;
-	}
-
-	Threat operator-(const Threat& a) const
-	{
-		Threat b;
-		for (int i = 0; i < getNumberOfPositionsToCheck() + 1; i++) {
-			b.values[i] = values[i] - a.values[i];
-		}
-		return b;
-	}
-
+	// Lexicographic from the longest rows down: fewer opponent threats first, then more of mine.
+	[[nodiscard]] static bool isBetter(const ThreatProfile& a, const ThreatProfile& b);
 };
 
-struct ThreatCombo {
-
-	Threat threatPosedToOpponent;
-	Threat threatPosedFromOpponent;
-
-	ThreatCombo() {
-		threatPosedToOpponent = Threat();
-		threatPosedFromOpponent = Threat();
-	}
-
-	ThreatCombo(const ThreatCombo& a)
-	{
-		threatPosedToOpponent = a.threatPosedToOpponent;
-		threatPosedFromOpponent = a.threatPosedFromOpponent;
-	}
-
-	ThreatCombo& operator=(const ThreatCombo& a)
-	{
-		threatPosedToOpponent = a.threatPosedToOpponent;
-		threatPosedFromOpponent = a.threatPosedFromOpponent;
-		return *this;
-	}
-
-	bool operator==(const ThreatCombo a) const {
-		if (threatPosedToOpponent != a.threatPosedToOpponent) {
-			return false;
-		}
-		if (threatPosedFromOpponent != a.threatPosedFromOpponent) {
-			return false;
-		}
-		return true;
-	}
-
-	bool operator<(const ThreatCombo a) const {
-		for (int i = getNumberOfPositionsToCheck() + 1; i > 0; i--) {
-			if (threatPosedFromOpponent.values[i - 1] > a.threatPosedFromOpponent.values[i - 1]) {
-				return true;
-			}
-			else if (threatPosedFromOpponent.values[i - 1] < a.threatPosedFromOpponent.values[i - 1]) {
-				return false;
-			} else if (threatPosedToOpponent.values[i - 1] < a.threatPosedToOpponent.values[i - 1]) {
-				return true;
-			}
-			else if (threatPosedToOpponent.values[i - 1] > a.threatPosedToOpponent.values[i - 1]) {
-				return false;
-			}
-		}
-		return false;
-	}
-
-	bool operator!=(ThreatCombo a) const {
-		return !operator==(a);
-	}
-
-	const ThreatCombo operator+(const ThreatCombo& a) const
-	{
-		ThreatCombo b;
-		b.threatPosedToOpponent = threatPosedToOpponent + a.threatPosedToOpponent;
-		b.threatPosedFromOpponent = threatPosedFromOpponent + a.threatPosedFromOpponent;
-		return b;
-	}
-
-	ThreatCombo operator-(const ThreatCombo& a) const
-	{
-		ThreatCombo b;
-		b.threatPosedToOpponent = threatPosedToOpponent - a.threatPosedToOpponent;
-		b.threatPosedFromOpponent = threatPosedFromOpponent - a.threatPosedFromOpponent;
-		return b;
-	}
-
-};
-
-struct ThreatComboWithPosition {
-
-	ThreatCombo threatCombo;
-	Position position;
-
-	ThreatComboWithPosition()
-		: threatCombo{ ThreatCombo() }, position{ Position() } {}
-
-	ThreatComboWithPosition(ThreatCombo threatCombo, Position position)
-		: threatCombo{ threatCombo }, position{ position } {}
-
-	ThreatComboWithPosition(const ThreatComboWithPosition& a)
-	{
-		threatCombo = a.threatCombo;
-		position = a.position;
-	}
-
-	bool operator<(const ThreatComboWithPosition a) const {
-		return threatCombo < a.threatCombo;
-	}
-
-	ThreatComboWithPosition& operator=(const ThreatComboWithPosition& a)
-	{
-		threatCombo = a.threatCombo;
-		position = a.position;
-		return *this;
-	}
-
-};
-
-inline size_t positionToIndex(size_t fieldsX, size_t fieldsY, Position position) {
-	return (size_t)position.Y * fieldsX + position.X;
-}
-
+// Greedy one-ply AI: places on the cell that most reduces the opponent's open rows
+// and most extends its own. Keeps, per winning row, how many marks each side holds,
+// so scoring a candidate only looks at the rows through it.
 class HeuristicAi : public Ai {
+	std::shared_ptr<const WinLines> m_lines;
+	std::vector<bool> m_occupied;
+	std::vector<uint8_t> m_mineInLine;
+	std::vector<uint8_t> m_theirsInLine;
+	size_t m_freeCells = 0;
+
+	void apply(size_t cellIndex, bool mine);
+	[[nodiscard]] ThreatProfile scoreOf(size_t cellIndex) const;
+
 public:
-	auto calculateAnswer(TableView* tableView) -> std::expected<Position, AiError> override;
-private:
-	ThreatCombo calculateThreats(PositionIndexCombinedContainer c, size_t fieldsX, size_t fieldsY, std::shared_ptr<const FieldView[]> table);
+	void newGame(std::shared_ptr<const WinLines> lines, Mark mySide) override;
+	[[nodiscard]] auto play(std::optional<Position> opponent) -> std::expected<Position, AiError> override;
 };
 
 #endif // HEURISTICAI_H
