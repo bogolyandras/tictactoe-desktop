@@ -36,7 +36,9 @@ namespace direct2d
     {
         ID2D1HwndRenderTarget* pRenderTargetResult = nullptr;
         const HRESULT result = factory->CreateHwndRenderTarget(
-            D2D1::RenderTargetProperties(),
+            // 96 DPI keeps drawing units equal to client pixels, which is what GridGeometry uses.
+            D2D1::RenderTargetProperties(
+                D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(), 96.0f, 96.0f),
             D2D1::HwndRenderTargetProperties(m_hwnd, size),
             &pRenderTargetResult);
 
