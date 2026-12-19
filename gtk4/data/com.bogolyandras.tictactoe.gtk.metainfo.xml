@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.bogolyandras.tictactoe.gtk</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Tic-Tac-Toe</name>
+  <summary>Five-in-a-row against a computer opponent</summary>
+  <description>
+    <p>
+      Tic-Tac-Toe in the gomoku style: get five marks in a row on a
+      configurable board. You play against a heuristic computer opponent.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.bogolyandras.tictactoe.gtk.desktop</launchable>
+  <provides>
+    <binary>tictactoe-gtk</binary>
+  </provides>
+  <categories>
+    <category>Game</category>
+    <category>BoardGame</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-19"/>
+  </releases>
+</component>

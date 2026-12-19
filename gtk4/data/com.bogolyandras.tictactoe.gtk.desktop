@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tic-Tac-Toe
+Comment=Five-in-a-row on a configurable board against a computer opponent
+Exec=tictactoe-gtk
+Icon=com.bogolyandras.tictactoe.gtk
+Terminal=false
+Categories=GNOME;GTK;Game;BoardGame;
+Keywords=tictactoe;gomoku;noughts;crosses;
