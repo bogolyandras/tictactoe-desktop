@@ -65,6 +65,7 @@ void MainWindowLogic::OnPaint()
     const std::optional<Move> lastMove = board.lastMove();
     const std::optional<Position> hovered = geometry.hovered();
     const Position cursor = geometry.cursor();
+    const bool showCursor = cursorVisible;
 
     // A ring drawn inside the cell: the stroke is centred on the path, so inset by half its width.
     const auto drawRing = [&](const CellRect& cell, ID2D1SolidColorBrush* brush, const float offset) {
@@ -83,7 +84,7 @@ void MainWindowLogic::OnPaint()
         if (board.isWinningCell(i)) {
             fill = brush_toolkit.winFillBrush.get();
         }
-        else if (hovered == position || cursor == position) {
+        else if (hovered == position || (showCursor && cursor == position)) {
             fill = brush_toolkit.hoverFillBrush.get();
         }
         target->FillRectangle(D2D1::RectF(cell.x, cell.y, cell.x + cell.size, cell.y + cell.size), fill);
@@ -142,12 +143,14 @@ void MainWindowLogic::OnPaint()
     if (lastMove) {
         const Position p = lastMove->position;
         drawRing(geometry.cellRect(p), brush_toolkit.lastMoveRingBrush.get(),
-            (hovered == p || cursor == p) ? theme::RingWidth : 0.0f);
+            (hovered == p || (showCursor && cursor == p)) ? theme::RingWidth : 0.0f);
     }
     if (hovered) {
         drawRing(geometry.cellRect(*hovered), brush_toolkit.hoverRingBrush.get(), 0.0f);
     }
-    drawRing(geometry.cellRect(cursor), brush_toolkit.hoverRingBrush.get(), 0.0f);
+    if (showCursor) {
+        drawRing(geometry.cellRect(cursor), brush_toolkit.hoverRingBrush.get(), 0.0f);
+    }
 
     HRESULT hr = target->EndDraw();
     if (FAILED(hr) || hr == D2DERR_RECREATE_TARGET)
@@ -183,26 +186,35 @@ void MainWindowLogic::OnClose()
 
 void MainWindowLogic::OnKeyPressUp()
 {
+    cursorVisible = true;
     geometry.moveCursor(0, -1);
 }
 
 void MainWindowLogic::OnKeyPressDown()
 {
+    cursorVisible = true;
     geometry.moveCursor(0, 1);
 }
 
 void MainWindowLogic::OnKeyPressLeft()
 {
+    cursorVisible = true;
     geometry.moveCursor(-1, 0);
 }
 
 void MainWindowLogic::OnKeyPressRight()
 {
+    cursorVisible = true;
     geometry.moveCursor(1, 0);
 }
 
 void MainWindowLogic::OnKeyPressPlace()
 {
+    // The first press only brings a hidden cursor back; it does not place a mark blindly.
+    if (!cursorVisible) {
+        cursorVisible = true;
+        return;
+    }
     handlePosition(geometry.cursor());
 }
 
@@ -230,6 +242,7 @@ void MainWindowLogic::OnMouseClick(int positionX, int positionY)
     {
         return;
     }
+    cursorVisible = false;
     handlePosition(p.value());
 }
 

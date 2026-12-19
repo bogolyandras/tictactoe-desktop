@@ -23,6 +23,7 @@ class MainWindowLogic
 
     GameModel model;
     GridGeometry geometry;   // built from the model's grid, so the two always agree
+    bool cursorVisible = true;   // keyboard cursor: hidden by a mouse click on the board, shown again by a key press
 
     void handlePosition(Position p);
     // Shows the result of a model operation, or the error it ended with.
