@@ -1,0 +1,4 @@
+usr/bin/tictactoe-qt
+usr/share/applications/com.bogolyandras.tictactoe.qt.desktop
+usr/share/metainfo/com.bogolyandras.tictactoe.qt.metainfo.xml
+usr/share/icons/hicolor/scalable/apps/com.bogolyandras.tictactoe.qt.svg

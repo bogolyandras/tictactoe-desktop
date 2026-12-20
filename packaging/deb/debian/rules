@@ -1,0 +1,10 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DCMAKE_BUILD_TYPE=Release -DBUILD_GTK4=ON -DBUILD_QT6=ON
+
+override_dh_auto_install:
+	dh_auto_install
+	find debian/tmp/usr/share/applications -name '*.desktop' -exec desktop-file-validate {} +

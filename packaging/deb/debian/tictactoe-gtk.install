@@ -1,0 +1,4 @@
+usr/bin/tictactoe-gtk
+usr/share/applications/com.bogolyandras.tictactoe.gtk.desktop
+usr/share/metainfo/com.bogolyandras.tictactoe.gtk.metainfo.xml
+usr/share/icons/hicolor/scalable/apps/com.bogolyandras.tictactoe.gtk.svg
