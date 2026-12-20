@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <random>
 #include <vector>
 
 // How many winning rows are still open, counted by how many marks they hold:
@@ -28,6 +29,7 @@ class HeuristicAi : public Ai {
 	std::vector<uint8_t> m_mineInLine;
 	std::vector<uint8_t> m_theirsInLine;
 	size_t m_freeCells = 0;
+	std::mt19937 m_rng{ std::random_device{}() };
 
 	void apply(size_t cellIndex, bool mine);
 	[[nodiscard]] ThreatProfile scoreOf(size_t cellIndex) const;

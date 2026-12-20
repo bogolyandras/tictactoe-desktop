@@ -164,7 +164,7 @@ Greedy one-ply AI. State: `occupied[]`, `mineInLine[lineId]`, `theirsInLine[line
 1. Not started → `NotStarted`.
 2. If `opponent` given: out of bounds or occupied → `InvalidOpponentMove`; else mark occupied and increment `theirsInLine` for every line through it.
 3. `freeCells === 0` → `NoMovesLeft`.
-4. For every empty cell compute `scoreOf(cell)` and keep the best. **Iteration order matters for determinism**: outer loop `x` (columns), inner loop `y`; on ties **the last cell wins** (replace `best` unless `isBetter(bestScore, score)`).
+4. For every empty cell compute `scoreOf(cell)` and keep the best. Iterate column-major (outer `x`, inner `y`). Among cells with equal best score pick one **uniformly at random** via reservoir sampling: on a strictly better score reset `ties = 1`; on an equal score `ties++` and replace `best` when `randomInt(0, ties-1) == 0`. The RNG is injectable (`rng: () => number`, default `Math.random`) so tests can pin it.
 5. Apply the chosen cell as mine, return its position.
 
 A `ThreatHistogram` is an array of length `WIN_LENGTH + 1` (6). For a profile: `mine[k]` = number of rows that only I can still complete (opponent has 0 marks) holding ≥ k of my marks (`mine[0]` = all such open rows). `theirs[k]` is the same for the opponent.
@@ -395,7 +395,7 @@ export const solid = (): BunPlugin => ({
 
 ## 9. Things easy to get wrong
 
-- The AI tie-break (column-major iteration, **last** best wins) decides which cell it picks on an empty board and in symmetric positions. Without it the port plays differently.
+- The AI tie-break is random (reservoir sampling over equal-best cells), so replies are not reproducible unless the RNG is injected. Parity tests must pin the RNG or compare scores, not cells.
 - The AI must receive the human move only through `play(opponent)`; it is not allowed to look at the `Board`.
 - A human winning move ends the turn with no AI reply; the AI answer is skipped for draws too.
 - The board's first move may be either mark; this is what lets the AI open in "I don't start" mode.

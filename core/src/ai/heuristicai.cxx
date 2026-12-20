@@ -86,7 +86,8 @@ auto HeuristicAi::play(const std::optional<Position> opponent) -> std::expected<
 
 	std::optional<size_t> best;
 	ThreatProfile bestScore;
-	// Column by column; among equally good cells the last one wins.
+	// Among equally good cells pick one uniformly at random (reservoir sampling over the ties).
+	size_t ties = 0;
 	for (int x = 0; x < grid.width(); x++) {
 		for (int y = 0; y < grid.height(); y++) {
 			const size_t index = *grid.index({ x, y });
@@ -94,9 +95,15 @@ auto HeuristicAi::play(const std::optional<Position> opponent) -> std::expected<
 				continue;
 			}
 			const ThreatProfile score = scoreOf(index);
-			if (!best || !ThreatProfile::isBetter(bestScore, score)) {
+			if (!best || ThreatProfile::isBetter(score, bestScore)) {
 				best = index;
 				bestScore = score;
+				ties = 1;
+			} else if (!ThreatProfile::isBetter(bestScore, score)) {
+				ties++;
+				if (std::uniform_int_distribution<size_t>(0, ties - 1)(m_rng) == 0) {
+					best = index;
+				}
 			}
 		}
 	}
