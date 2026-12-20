@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QGridLayout>
@@ -10,29 +11,41 @@
 #include <QUrl>
 #include <QKeySequence>
 #include <QSizePolicy>
+#include <QStackedWidget>
 #include <QToolBar>
 #include <QWidget>
 
 #include "boardwidget.h"
+#include "startpage.h"
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), m_board(new BoardWidget(this))
+namespace {
+
+QString modeTitle(const GameSetup& setup)
+{
+    const GameRules rules = setup.rules();
+    return QCoreApplication::translate("MainWindow", "%1 in a row, %2 x %3").arg(winLengthOf(setup.mode)).arg(rules.width).arg(rules.height);
+}
+
+} // namespace
+
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent), m_stack(new QStackedWidget(this)), m_start(new StartPage(m_stack)),
+      m_board(new BoardWidget(m_stack))
 {
     setWindowTitle(tr("Tic-Tac-Toe"));
     resize(900, 700);
-    setCentralWidget(m_board);
+    m_stack->addWidget(m_start);
+    m_stack->addWidget(m_board);
+    setCentralWidget(m_stack);
+    connect(m_start, &StartPage::startRequested, this, &MainWindow::startGame);
 
     auto* toolbar = addToolBar(tr("Game"));
     toolbar->setMovable(false);
     toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
-    auto* newGame = toolbar->addAction(QIcon::fromTheme("document-new"), tr("&New"));
-    newGame->setShortcut(QKeySequence::New);
-    connect(newGame, &QAction::triggered, m_board, &BoardWidget::newGame);
-
-    auto* humanStarts = toolbar->addAction(tr("I &start"));
-    humanStarts->setCheckable(true);
-    humanStarts->setChecked(m_board->humanStarts());
-    connect(humanStarts, &QAction::toggled, m_board, &BoardWidget::setHumanStarts);
+    m_newGame = toolbar->addAction(QIcon::fromTheme("document-new"), tr("&New"));
+    m_newGame->setShortcut(QKeySequence::New);
+    connect(m_newGame, &QAction::triggered, this, &MainWindow::showStartPage);
 
     // An expanding spacer pushes the actions after it to the right edge of the toolbar.
     auto* spacer = new QWidget(toolbar);
@@ -70,5 +83,24 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), m_board(new Board
         dialog.exec();
     });
 
+    // Unlike the other frontends, Qt skips the start screen on launch and opens the default game
+    // (5 in a row, 35 x 25, human starts). "New" still leads to the start screen.
+    startGame(GameSetup{});
+}
+
+void MainWindow::showStartPage()
+{
+    setWindowTitle(tr("Tic-Tac-Toe"));
+    m_stack->setCurrentWidget(m_start);
+    m_newGame->setEnabled(false);
+    m_start->focusStart();
+}
+
+void MainWindow::startGame(const GameSetup& setup)
+{
+    setWindowTitle(tr("Tic-Tac-Toe") + QStringLiteral(" - ") + modeTitle(setup));
+    m_stack->setCurrentWidget(m_board);
+    m_newGame->setEnabled(true);
     m_board->setFocus();
+    m_board->startGame(setup);
 }

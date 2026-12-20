@@ -2,18 +2,20 @@
 #define BOARDWIDGET_H
 
 #include <expected>
+#include <memory>
 
 #include <QWidget>
 
 #include "gamemodel.h"
+#include "gamesetup.h"
 #include "gridgeometry.h"
 
 // Owns the GameModel and the GridGeometry; draws with paintBoard() and handles input.
 class BoardWidget : public QWidget {
     Q_OBJECT
 
-    GameModel m_model;
-    GridGeometry m_geometry;
+    std::unique_ptr<GameModel> m_model;        // null until startGame()
+    std::unique_ptr<GridGeometry> m_geometry;
     bool m_cursorVisible = false;
 
     void handleResult(const std::expected<TurnResult, GameError>& result);
@@ -32,12 +34,10 @@ public:
 
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QSize minimumSizeHint() const override;
-    [[nodiscard]] bool humanStarts() const { return m_model.humanStarts(); }
 
 public slots:
-    void newGame();
-    // Starts a new game if the table is untouched, letting the AI open.
-    void setHumanStarts(bool humanStarts);
+    // Replaces the game with a new one; the AI opens if the human does not start.
+    void startGame(const GameSetup& setup);
 };
 
 #endif // BOARDWIDGET_H

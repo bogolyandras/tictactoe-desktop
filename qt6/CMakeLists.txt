@@ -6,6 +6,7 @@ qt_add_executable(TicTacToeQt WIN32
     src/main.cxx
     src/mainwindow.cxx
     src/boardwidget.cxx
+    src/startpage.cxx
     src/boardpainter.cxx)
 target_link_libraries(TicTacToeQt PRIVATE Qt6::Widgets TicTacToeCore)
 set_target_properties(TicTacToeQt PROPERTIES OUTPUT_NAME tictactoe-qt)
@@ -20,7 +21,7 @@ qt_add_resources(TicTacToeQt icons
 qt_add_translations(TicTacToeQt
     TS_FILE_BASE tictactoe
     TS_FILE_DIR translations
-    SOURCES src/mainwindow.cxx src/boardwidget.cxx)
+    SOURCES src/mainwindow.cxx src/boardwidget.cxx src/startpage.cxx)
 
 include(GNUInstallDirs)
 set(APP_ID com.bogolyandras.tictactoe.qt)

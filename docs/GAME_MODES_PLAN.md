@@ -20,7 +20,7 @@ Valid rules: win length 3..5, each board side >= win length and <= 50 (`GameRule
 | 1     | Core: `GameRules`, runtime win length, smoke test | **done** |
 | 2     | Shared start-screen setup logic (`GameSetup`)     | **done** |
 | 3a    | win32 start screen                                | **done** |
-| 3b    | Qt 6 start screen ([handoff](QT_GTK_GAME_MODES.md)) | todo  |
+| 3b    | Qt 6 start screen ([handoff](QT_GTK_GAME_MODES.md)) | built; opens straight into 5 in a row (start screen only via New), untested manually |
 | 3c    | GTK4 start screen ([handoff](QT_GTK_GAME_MODES.md)) | built; opens straight into 5 in a row (start screen only via New), untested manually |
 | 4     | Docs (`AGENTS.md`, About text)                    | partly done (AGENTS.md) |
 
