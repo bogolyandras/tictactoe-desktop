@@ -56,7 +56,7 @@ void drawRing(GtkSnapshot* snapshot, unsigned color, const CellRect& cell, float
 } // namespace
 
 struct BoardState {
-    GameModel model{ FieldsX, FieldsY };
+    GameModel model{ GameRules::fiveInARow(FieldsX, FieldsY) };
     GridGeometry geometry{ model.board().grid() };
     bool cursorVisible = false;
 };

@@ -15,7 +15,7 @@ constexpr int FieldsY = 25;
 } // namespace
 
 BoardWidget::BoardWidget(QWidget* parent)
-    : QWidget(parent), m_model(FieldsX, FieldsY), m_geometry(m_model.board().grid())
+    : QWidget(parent), m_model(GameRules::fiveInARow(FieldsX, FieldsY)), m_geometry(m_model.board().grid())
 {
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);

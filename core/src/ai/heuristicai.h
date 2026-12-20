@@ -10,14 +10,15 @@
 
 // How many winning rows are still open, counted by how many marks they hold:
 // index 0 = every open row, index k = open rows holding at least k marks.
-using ThreatHistogram = std::array<int, WinLength + 1>;
+using ThreatHistogram = std::array<int, MaxWinLength + 1>;
 
 struct ThreatProfile {
 	ThreatHistogram mine{};     // rows only I can still complete
 	ThreatHistogram theirs{};   // rows only the opponent can still complete
 
 	// Lexicographic from the longest rows down: fewer opponent threats first, then more of mine.
-	[[nodiscard]] static bool isBetter(const ThreatProfile& a, const ThreatProfile& b);
+	// winLength is the winning row length of the game being played.
+	[[nodiscard]] static bool isBetter(const ThreatProfile& a, const ThreatProfile& b, int winLength);
 };
 
 // Greedy one-ply AI: places on the cell that most reduces the opponent's open rows

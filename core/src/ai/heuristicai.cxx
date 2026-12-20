@@ -1,8 +1,8 @@
 #include "heuristicai.h"
 
-bool ThreatProfile::isBetter(const ThreatProfile& a, const ThreatProfile& b)
+bool ThreatProfile::isBetter(const ThreatProfile& a, const ThreatProfile& b, const int winLength)
 {
-	for (int k = WinLength; k >= 0; k--) {
+	for (int k = winLength; k >= 0; k--) {
 		if (a.theirs[k] != b.theirs[k]) {
 			return a.theirs[k] < b.theirs[k];
 		}
@@ -39,8 +39,8 @@ void HeuristicAi::newGame(std::shared_ptr<const WinLines> lines, const Mark)
 	m_lines = std::move(lines);
 	m_freeCells = m_lines->grid().cellCount();
 	m_occupied.assign(m_freeCells, false);
-	m_mineInLine.assign(m_lines->all().size(), 0);
-	m_theirsInLine.assign(m_lines->all().size(), 0);
+	m_mineInLine.assign(m_lines->lineCount(), 0);
+	m_theirsInLine.assign(m_lines->lineCount(), 0);
 }
 
 void HeuristicAi::apply(const size_t cellIndex, const bool mine)
@@ -71,6 +71,7 @@ auto HeuristicAi::play(const std::optional<Position> opponent) -> std::expected<
 		return std::unexpected(AiError::NotStarted);
 	}
 	const Grid& grid = m_lines->grid();
+	const int winLength = m_lines->winLength();
 
 	if (opponent) {
 		const auto index = grid.index(*opponent);
@@ -95,11 +96,11 @@ auto HeuristicAi::play(const std::optional<Position> opponent) -> std::expected<
 				continue;
 			}
 			const ThreatProfile score = scoreOf(index);
-			if (!best || ThreatProfile::isBetter(score, bestScore)) {
+			if (!best || ThreatProfile::isBetter(score, bestScore, winLength)) {
 				best = index;
 				bestScore = score;
 				ties = 1;
-			} else if (!ThreatProfile::isBetter(bestScore, score)) {
+			} else if (!ThreatProfile::isBetter(bestScore, score, winLength)) {
 				ties++;
 				if (std::uniform_int_distribution<size_t>(0, ties - 1)(m_rng) == 0) {
 					best = index;

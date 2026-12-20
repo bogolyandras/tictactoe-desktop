@@ -56,7 +56,7 @@ auto Board::place(const Move move) -> std::expected<MoveResult, MoveError>
 	// Only the rows through the new mark can have been completed by it.
 	std::vector<size_t> winningIndexes;
 	for (const uint32_t id : m_lines->through(*index)) {
-		const Line& line = m_lines->all()[id];
+		const Line line = m_lines->line(id);
 		if (std::ranges::all_of(line, [&](const size_t i) { return m_cells[i] == placed; })) {
 			winningIndexes.insert(winningIndexes.end(), line.begin(), line.end());
 		}

@@ -1,5 +1,7 @@
 #include "gamemodel.h"
 
+#include <stdexcept>
+
 #include "ai/heuristicai.h"
 
 namespace {
@@ -15,10 +17,19 @@ GameErrorKind toKind(const MoveError e)
     return GameErrorKind::OutOfBounds;
 }
 
+GameRules checked(const GameRules& rules)
+{
+    if (rules.validate()) {
+        throw std::invalid_argument("invalid game rules");
+    }
+    return rules;
 }
 
-GameModel::GameModel(const int fieldsX, const int fieldsY, std::unique_ptr<Ai> ai) :
-    m_lines{ std::make_shared<const WinLines>(Grid(fieldsX, fieldsY)) },
+}
+
+GameModel::GameModel(const GameRules rules, std::unique_ptr<Ai> ai) :
+    m_rules{ checked(rules) },
+    m_lines{ std::make_shared<const WinLines>(Grid(rules.width, rules.height), rules.winLength) },
     m_board(m_lines),
     m_ai{ ai ? std::move(ai) : std::make_unique<HeuristicAi>() }
 {

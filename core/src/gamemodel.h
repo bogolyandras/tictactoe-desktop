@@ -8,6 +8,7 @@
 #include "ai/ai.h"
 #include "board.h"
 #include "errors.h"
+#include "gamerules.h"
 #include "turnresult.h"
 #include "winlines.h"
 
@@ -15,6 +16,7 @@
 // and is the only code that moves information between them.
 class GameModel
 {
+    GameRules m_rules;
     std::shared_ptr<const WinLines> m_lines;
     Board m_board;
     std::unique_ptr<Ai> m_ai;
@@ -27,7 +29,10 @@ class GameModel
 
 public:
     // Plays against the given AI, a HeuristicAi by default.
-    GameModel(int fieldsX, int fieldsY, std::unique_ptr<Ai> ai = nullptr);
+    // Throws std::invalid_argument if the rules do not validate().
+    explicit GameModel(GameRules rules, std::unique_ptr<Ai> ai = nullptr);
+
+    [[nodiscard]] const GameRules& rules() const { return m_rules; }
 
     // Places the human mark, then lets the AI answer.
     // Errors: OutOfBounds, GameOver, NotYourTurn, CellOccupied (the human's move was
