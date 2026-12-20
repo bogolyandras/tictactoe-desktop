@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Desktop Tic-Tac-Toe (gomoku-style: a win needs 5 in a row, see `getNumberOfPositionsToCheck()` in `core/src/basetable.h`) on a configurable board, with a heuristic AI opponent. C++23, CMake (>= 3.31). There are no tests and no linter configured.
+Desktop Tic-Tac-Toe (gomoku-style) with a heuristic AI opponent and selectable rules: 3 in a row on 3x3, or 4 / 5 in a row on a configurable board (`GameRules` in `core/src/gamerules.h`). C++23, CMake (>= 3.31). The only test is a core smoke test (`TicTacToeCoreSmoke`, `ctest`); no linter is configured. The game-modes work is tracked in `docs/GAME_MODES_PLAN.md`.
 
 ## Build
 
@@ -27,13 +27,14 @@ Three CMake subprojects; `core` is a static library (`TicTacToeCore`) that expor
 
 - **`core/`** – platform-independent logic. Three independent state holders, linked only by `Move` events:
   - `grid.h`: `Position`, `Mark`/`Cell`, `Move`, `Grid` (dimensions + row-major indexing).
-  - `winlines.h`: `WinLines`, every possible winning row (`WinLength` = 5) plus the rows through each cell; depends only on the grid, built once and shared immutably.
+  - `gamerules.h`: `GameRules` (width, height, win length 3..5) with presets and `validate()`; the single definition of a game variant.
+  - `winlines.h`: `WinLines`, every possible winning row (of `GameRules::winLength`) plus the rows through each cell; depends only on the grid and win length, built once and shared immutably.
   - `board.h`: `Board`, the rules authority: cells, move history, status, `place(Move)`. Knows nothing about the AI or the UI.
   - `ai/ai.h`: `Ai` is stateful and keeps its own representation; `newGame(lines, side)`, then `play(opponentMove)` reports the opponent's move and returns the answer (the AI applies its own answer to itself). `HeuristicAi` keeps per-row mark counters and scores only the rows through each candidate.
   - The UI keeps no copy of the game: frontends draw straight from `GameModel::board()` (const) — `cellAt`, `lastMove`, `isWinningCell` — and use `TurnResult` only for the new moves and the outcome.
   - `gridgeometry.h`: `GridGeometry`, pixel geometry, keyboard cursor and mouse hover; knows nothing about the game.
-  - `GameModel` (`gamemodel.h`): the single entry point frontends use and the only code that moves information between `Board` and `Ai`. The human plays `Naught`; `placeHuman` places the mark, lets the AI answer and returns a `TurnResult` (the new moves, outcome, winning cells). If the AI fails or answers with a move the board rejects, the model is *faulted*: it returns a `GameError` (`AiFailed`/`AiInvalidMove`, with position, cause and move number; see `describe()`) until `newGame()`.
-- **`win32/`** – Win32 + Direct2D frontend (`winmain.cxx` window proc, `mainwindowlogic.*` glue to `GameModel`/`GridGeometry`, `D2BrushToolkit` drawing helpers, resources/manifest under `resource/`).
+  - `GameModel` (`gamemodel.h`, constructed from a `GameRules`; to change variant make a new model): the single entry point frontends use and the only code that moves information between `Board` and `Ai`. The human plays `Naught`; `placeHuman` places the mark, lets the AI answer and returns a `TurnResult` (the new moves, outcome, winning cells). If the AI fails or answers with a move the board rejects, the model is *faulted*: it returns a `GameError` (`AiFailed`/`AiInvalidMove`, with position, cause and move number; see `describe()`) until `newGame()`.
+- **`win32/`** – Win32 + Direct2D frontend (`winmain.cxx` window proc, `startscreen.*` start-screen child controls editing a `GameSetup`, `mainwindowlogic.*` glue to `GameModel`/`GridGeometry` with a Start/Playing screen state, `D2BrushToolkit` drawing helpers, resources/manifest under `resource/`).
 - **`gtk4/`** – GTK4 + libadwaita frontend, plain C API from C++ (see `gtk4/PLAN.md`): `gtkmain.cxx` (app), `mainwindow.*` (window, header bar), `boardwidget.*` (GObject widget that owns `GameModel`/`GridGeometry`, paints with GSK, handles input), `glibutil.h` (signal/refcount helpers).
 - **`qt6/`** – Qt 6 Widgets frontend: `main.cxx` (app, translators), `mainwindow.*` (toolbar), `boardwidget.*` (QWidget that owns `GameModel`/`GridGeometry`, handles input), `boardpainter.*` (`paintBoard()`: all drawing through a `QPainter`, kept apart from the widget so a GPU renderer can replace it later). Strings use `tr()`; Hungarian in `translations/tictactoe_hu.ts`.
 
