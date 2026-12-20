@@ -3,6 +3,8 @@
 
 #include <gtk/gtk.h>
 
+#include "gamesetup.h"
+
 // The playing field: owns the GameModel and GridGeometry, paints with GSK and handles input.
 G_BEGIN_DECLS
 #define TTT_TYPE_BOARD_WIDGET (board_widget_get_type())
@@ -10,8 +12,7 @@ G_DECLARE_FINAL_TYPE(BoardWidget, board_widget, TTT, BOARD_WIDGET, GtkWidget)
 G_END_DECLS
 
 GtkWidget* board_widget_new();
-void board_widget_new_game(BoardWidget* self);
-void board_widget_set_human_starts(BoardWidget* self, bool humanStarts);
-bool board_widget_human_starts(BoardWidget* self);
+// Replaces the game with a new one built from the setup (the AI opens if the human does not start).
+void board_widget_start(BoardWidget* self, const GameSetup& setup);
 
 #endif // BOARDWIDGET_H

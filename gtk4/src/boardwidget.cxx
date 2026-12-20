@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -13,8 +14,7 @@
 
 namespace {
 
-constexpr int FieldsX = 35;
-constexpr int FieldsY = 25;
+constexpr int FallbackCells = 15;   // size hint while no game is running
 
 constexpr float GridLineWidth = 1.0f;
 constexpr float RingWidth = 2.0f;
@@ -56,8 +56,8 @@ void drawRing(GtkSnapshot* snapshot, unsigned color, const CellRect& cell, float
 } // namespace
 
 struct BoardState {
-    GameModel model{ GameRules::fiveInARow(FieldsX, FieldsY) };
-    GridGeometry geometry{ model.board().grid() };
+    std::unique_ptr<GameModel> model;       // null until a game is started
+    std::unique_ptr<GridGeometry> geometry;
     bool cursorVisible = false;
 };
 
@@ -95,16 +95,26 @@ void handleResult(BoardWidget* self, const std::expected<TurnResult, GameError>&
     }
 }
 
-void place(BoardWidget* self, Position p) { handleResult(self, self->state->model.placeHuman(p)); }
+void place(BoardWidget* self, Position p)
+{
+    if (!self->state->model) {
+        return;
+    }
+    handleResult(self, self->state->model->placeHuman(p));
+}
 
 bool onKey(BoardWidget* self, guint keyval)
 {
     BoardState& s = *self->state;
+    if (!s.model) {
+        return false;
+    }
+    GridGeometry& geometry = *s.geometry;
     switch (keyval) {
-    case GDK_KEY_Up: s.cursorVisible = true; s.geometry.moveCursor(0, -1); break;
-    case GDK_KEY_Down: s.cursorVisible = true; s.geometry.moveCursor(0, 1); break;
-    case GDK_KEY_Left: s.cursorVisible = true; s.geometry.moveCursor(-1, 0); break;
-    case GDK_KEY_Right: s.cursorVisible = true; s.geometry.moveCursor(1, 0); break;
+    case GDK_KEY_Up: s.cursorVisible = true; geometry.moveCursor(0, -1); break;
+    case GDK_KEY_Down: s.cursorVisible = true; geometry.moveCursor(0, 1); break;
+    case GDK_KEY_Left: s.cursorVisible = true; geometry.moveCursor(-1, 0); break;
+    case GDK_KEY_Right: s.cursorVisible = true; geometry.moveCursor(1, 0); break;
     case GDK_KEY_Return:
     case GDK_KEY_KP_Enter:
     case GDK_KEY_space:
@@ -112,7 +122,7 @@ bool onKey(BoardWidget* self, guint keyval)
         if (!s.cursorVisible) {
             s.cursorVisible = true;
         } else {
-            place(self, s.geometry.cursor());
+            place(self, geometry.cursor());
         }
         break;
     default: return false;
@@ -129,9 +139,14 @@ static void board_widget_snapshot(GtkWidget* widget, GtkSnapshot* snapshot)
     const BoardState& s = *self->state;
     const Theme& theme = adw_style_manager_get_dark(adw_style_manager_get_default()) ? DarkTheme : LightTheme;
 
-    const Board& board = s.model.board();
+    if (!s.model) {
+        fillRect(snapshot, theme.background, 0, 0, static_cast<float>(gtk_widget_get_width(widget)),
+            static_cast<float>(gtk_widget_get_height(widget)));
+        return;
+    }
+    const Board& board = s.model->board();
     const Grid& grid = board.grid();
-    const GridGeometry& geometry = s.geometry;
+    const GridGeometry& geometry = *s.geometry;
     const std::optional<Move> lastMove = board.lastMove();
     const std::optional<Position> hovered = geometry.hovered();
     const Position cursor = geometry.cursor();
@@ -227,9 +242,12 @@ static void board_widget_snapshot(GtkWidget* widget, GtkSnapshot* snapshot)
     }
 }
 
-static void board_widget_measure(GtkWidget*, GtkOrientation orientation, int, int* minimum, int* natural, int*, int*)
+static void board_widget_measure(GtkWidget* widget, GtkOrientation orientation, int, int* minimum, int* natural, int*, int*)
 {
-    const int cells = orientation == GTK_ORIENTATION_HORIZONTAL ? FieldsX : FieldsY;
+    const BoardState& s = *TTT_BOARD_WIDGET(widget)->state;
+    const int cells = !s.model ? FallbackCells
+        : orientation == GTK_ORIENTATION_HORIZONTAL ? s.model->board().grid().width()
+                                                    : s.model->board().grid().height();
     *minimum = cells * 10;
     *natural = cells * 25;
 }
@@ -237,7 +255,9 @@ static void board_widget_measure(GtkWidget*, GtkOrientation orientation, int, in
 static void board_widget_size_allocate(GtkWidget* widget, int width, int height, int)
 {
     auto* self = TTT_BOARD_WIDGET(widget);
-    self->state->geometry.changeSize(static_cast<float>(width), static_cast<float>(height));
+    if (self->state->geometry) {
+        self->state->geometry->changeSize(static_cast<float>(width), static_cast<float>(height));
+    }
 }
 
 static void board_widget_finalize(GObject* object)
@@ -268,11 +288,17 @@ static void board_widget_init(BoardWidget* self)
     GtkEventController* motion = gtk_event_controller_motion_new();
     Signal<void(GtkEventControllerMotion*, double, double)>::connect(motion, "motion",
         [self](GtkEventControllerMotion*, double x, double y) {
-            self->state->geometry.onMouseMove(static_cast<int>(x), static_cast<int>(y));
+            if (!self->state->geometry) {
+                return;
+            }
+            self->state->geometry->onMouseMove(static_cast<int>(x), static_cast<int>(y));
             gtk_widget_queue_draw(GTK_WIDGET(self));
         });
     Signal<void(GtkEventControllerMotion*)>::connect(motion, "leave", [self](GtkEventControllerMotion*) {
-        self->state->geometry.onMouseMove(-1, -1);
+        if (!self->state->geometry) {
+            return;
+        }
+        self->state->geometry->onMouseMove(-1, -1);
         gtk_widget_queue_draw(GTK_WIDGET(self));
     });
     gtk_widget_add_controller(widget, motion);
@@ -282,9 +308,12 @@ static void board_widget_init(BoardWidget* self)
     Signal<void(GtkGestureClick*, int, double, double)>::connect(click, "pressed",
         [self](GtkGestureClick*, int, double x, double y) {
             BoardState& s = *self->state;
+            if (!s.model) {
+                return;
+            }
             gtk_widget_grab_focus(GTK_WIDGET(self));
-            s.geometry.onMouseMove(static_cast<int>(x), static_cast<int>(y));
-            const auto p = s.geometry.hovered();
+            s.geometry->onMouseMove(static_cast<int>(x), static_cast<int>(y));
+            const auto p = s.geometry->hovered();
             if (!p) {
                 return;
             }
@@ -305,16 +334,15 @@ static void board_widget_init(BoardWidget* self)
 
 GtkWidget* board_widget_new() { return GTK_WIDGET(g_object_new(TTT_TYPE_BOARD_WIDGET, nullptr)); }
 
-void board_widget_new_game(BoardWidget* self)
+void board_widget_start(BoardWidget* self, const GameSetup& setup)
 {
-    self->state->cursorVisible = false;
-    handleResult(self, self->state->model.newGame());
+    BoardState& s = *self->state;
+    s.model = std::make_unique<GameModel>(setup.rules());
+    s.geometry = std::make_unique<GridGeometry>(s.model->board().grid());
+    s.geometry->changeSize(static_cast<float>(gtk_widget_get_width(GTK_WIDGET(self))),
+        static_cast<float>(gtk_widget_get_height(GTK_WIDGET(self))));
+    s.cursorVisible = false;
+    gtk_widget_queue_resize(GTK_WIDGET(self));
+    // With the human not starting, this lets the AI open and shows the result.
+    handleResult(self, s.model->setHumanStarts(setup.humanStarts));
 }
-
-void board_widget_set_human_starts(BoardWidget* self, bool humanStarts)
-{
-    // Starts a new game if the table is untouched, letting the AI open.
-    handleResult(self, self->state->model.setHumanStarts(humanStarts));
-}
-
-bool board_widget_human_starts(BoardWidget* self) { return self->state->model.humanStarts(); }
