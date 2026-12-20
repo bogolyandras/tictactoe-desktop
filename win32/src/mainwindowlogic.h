@@ -10,6 +10,9 @@
 //TicTacToe core library
 #include <gamemodel.h>
 #include <gridgeometry.h>
+#include <gamesetup.h>
+
+#include "startscreen.h"
 
 class MainWindowLogic
 {
@@ -19,12 +22,16 @@ class MainWindowLogic
 
     direct2d::D2BrushToolkit brush_toolkit;
 
-    int32_t times = 0;
 
-    GameModel model;
-    GridGeometry geometry;   // built from the model's grid, so the two always agree
+    enum class Screen { Start, Playing };
+    Screen screen = Screen::Start;
+    GameSetup setup;                          // remembered between games
+    std::unique_ptr<StartScreen> startScreen;
+    std::unique_ptr<GameModel> model;         // only while Playing
+    std::unique_ptr<GridGeometry> geometry;   // built from the model's grid, so the two always agree
     bool cursorVisible = true;   // keyboard cursor: hidden by a mouse click on the board, shown again by a key press
 
+    void updateTitle();
     void handlePosition(Position p);
     // Shows the result of a model operation, or the error it ended with.
     void handleResult(const std::expected<TurnResult, GameError>& result);
@@ -34,7 +41,6 @@ public:
     void CalculateLayout();
     void OnPaint();
     void OnResize();
-    void OnClose();
 
     void OnKeyPressUp();
     void OnKeyPressDown();
@@ -42,8 +48,11 @@ public:
     void OnKeyPressRight();
     void OnKeyPressPlace();
 
-    void OnNew();
-    void OnIAmStartingTheGameChange(bool newValue);
+    [[nodiscard]] bool OnStartScreen() const { return screen == Screen::Start; }
+    bool OnEraseBackground(HDC dc);
+    bool OnStartScreenCommand(WORD id, WORD code);   // false: not ours
+    void OnStartGame();
+    void OnBackToMenu();
 
     void OnMouseMove(int positionX, int positionY);
     void OnMouseClick(int positionX, int positionY);

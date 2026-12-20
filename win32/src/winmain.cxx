@@ -10,6 +10,7 @@
 
 //Shell API
 #include <shellapi.h>
+#include <commctrl.h>
 
 class MainWindow
 {
@@ -62,13 +63,13 @@ public:
         wc.lpfnWndProc = WindowProc;
         wc.hInstance = GetModuleHandle(nullptr);
         wc.lpszClassName = ClassName();
-        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);   // no background brush: WM_ERASEBKGND decides
         wc.hIcon = hIcon;
 
         RegisterClass(&wc);
 
         m_hwnd = CreateWindowEx(
-            0, ClassName(), L"TicTacToe", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+            0, ClassName(), L"TicTacToe", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
             CW_USEDEFAULT, CW_USEDEFAULT, nullptr, m_menu, GetModuleHandle(nullptr), this
         );
 
@@ -83,6 +84,9 @@ public:
     auto Window() const{ return m_hwnd; }
 
     auto Menu() const{ return m_menu; }
+
+    bool OnStartScreen() const { return mainWindowLogic && mainWindowLogic->OnStartScreen(); }
+    void SyncMenu();
 
     auto HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) -> std::expected<LRESULT, Win32Error>;
 
@@ -103,6 +107,14 @@ void MainWindow::trackMouse()
         throw GetLastError();
     }
     trackingMouse = true;
+}
+
+// Greys out "New" (back to the start screen) while the start screen is showing.
+void MainWindow::SyncMenu()
+{
+    const bool playing = !OnStartScreen();
+    const UINT enabled = MF_BYCOMMAND | (playing ? MF_ENABLED : MF_GRAYED);
+    EnableMenuItem(m_menu, ID_FILE_NEW, enabled);
 }
 
 BOOL CALLBACK AboutProcHandler(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -134,6 +146,12 @@ BOOL CALLBACK AboutProcHandler(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lP
 
 auto MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) -> std::expected<LRESULT, Win32Error>
 {
+    // Messages sent while the child controls are being created (inside WM_CREATE) arrive before
+    // the logic object exists.
+    if (!mainWindowLogic && uMsg != WM_CREATE)
+    {
+        return DefWindowProc(m_hwnd, uMsg, wParam, lParam);
+    }
     switch (uMsg)
     {
     case WM_CREATE:
@@ -144,53 +162,46 @@ auto MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) -> std::
                 return std::unexpected(main_window_logic.error());
             }
             mainWindowLogic = std::move(*main_window_logic);
+            SyncMenu();
         }
         return 0;
     case WM_CLOSE:
-        mainWindowLogic->OnClose();
+        DestroyWindow(m_hwnd);
         return 0;
     case WM_COMMAND:
         switch (LOWORD(wParam))
         {
             case ID_FILE_EXIT:
-                mainWindowLogic->OnClose();
+                DestroyWindow(m_hwnd);
                 return 0;
             case ID_FILE_NEW:
-                mainWindowLogic->OnNew();
+                mainWindowLogic->OnBackToMenu();
+                SyncMenu();
                 return 0;
             case ID_HELP_ABOUT:
                 DialogBox(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_ABOUT), m_hwnd, (DLGPROC)AboutProcHandler);
                 return 0;
-            case ID_OPTIONS_IAMSTARTING:
-            {
-                MENUITEMINFO minfo = {};
-                minfo.cbSize = sizeof(MENUITEMINFO);
-                minfo.fMask = MIIM_STATE;
-                const bool success = GetMenuItemInfo(m_menu, ID_OPTIONS_IAMSTARTING, false, &minfo);
-                if (!success) {
-                    throw L"Error happened!";
+            case IDC_START_GO:
+            case IDOK:
+                if (mainWindowLogic->OnStartScreen()) {
+                    mainWindowLogic->OnStartGame();
+                    SyncMenu();
                 }
-
-                const bool previousCheckedState = minfo.fState & MFS_CHECKED;
-
-                if (previousCheckedState) {
-                    minfo.fState = MFS_UNCHECKED;
-                }
-                else {
-                    minfo.fState = MFS_CHECKED;
-                }
-                SetMenuItemInfo(m_menu, ID_OPTIONS_IAMSTARTING, false, &minfo);
-                mainWindowLogic->OnIAmStartingTheGameChange(!previousCheckedState);
-
                 return 0;
-            }
             default:
+                if (mainWindowLogic->OnStartScreenCommand(LOWORD(wParam), HIWORD(wParam))) {
+                    return 0;
+                }
                 return DefWindowProc(m_hwnd, uMsg, wParam, lParam);
         }
     case WM_DESTROY:
         mainWindowLogic.release();
         PostQuitMessage(0);
         return 0;
+    case WM_ERASEBKGND:
+        return mainWindowLogic->OnEraseBackground(reinterpret_cast<HDC>(wParam)) ? 1 : 0;
+    case DM_GETDEFID:
+        return mainWindowLogic->OnStartScreen() ? MAKELONG(IDC_START_GO, DC_HASDEFID) : 0;
     case WM_PAINT:
         mainWindowLogic->OnPaint();
         return 0;
@@ -220,7 +231,7 @@ auto MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) -> std::
             return DefWindowProc(m_hwnd, uMsg, wParam, lParam);
         }
 
-        InvalidateRect(m_hwnd, nullptr, TRUE);
+        if (!mainWindowLogic->OnStartScreen()) InvalidateRect(m_hwnd, nullptr, TRUE);
         return 0;
 
     case WM_LBUTTONUP:
@@ -229,7 +240,7 @@ auto MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) -> std::
             const int yPos = GET_Y_LPARAM(lParam);
             mainWindowLogic->OnMouseClick(xPos, yPos);
         }
-        InvalidateRect(m_hwnd, nullptr, TRUE);
+        if (!mainWindowLogic->OnStartScreen()) InvalidateRect(m_hwnd, nullptr, TRUE);
         return 0;
     case WM_MOUSEMOVE:
         if (!trackingMouse) {
@@ -240,12 +251,12 @@ auto MainWindow::HandleMessage(UINT uMsg, WPARAM wParam, LPARAM lParam) -> std::
             const int yPos = GET_Y_LPARAM(lParam);
             mainWindowLogic->OnMouseMove(xPos, yPos);
         }
-        InvalidateRect(m_hwnd, nullptr, TRUE);
+        if (!mainWindowLogic->OnStartScreen()) InvalidateRect(m_hwnd, nullptr, TRUE);
         return 0;
     case WM_MOUSELEAVE:
         trackingMouse = false;
         mainWindowLogic->OnMouseMove(-1, -1);
-        InvalidateRect(m_hwnd, nullptr, TRUE);
+        if (!mainWindowLogic->OnStartScreen()) InvalidateRect(m_hwnd, nullptr, TRUE);
         return 0;
     default:
         return DefWindowProc(m_hwnd, uMsg, wParam, lParam);
@@ -261,7 +272,7 @@ int WINAPI wWinMain(
 {
     INITCOMMONCONTROLSEX icc = {};
     icc.dwSize = sizeof(icc);
-    icc.dwICC = ICC_STANDARD_CLASSES;
+    icc.dwICC = ICC_STANDARD_CLASSES | ICC_UPDOWN_CLASS;
     if (!InitCommonControlsEx(&icc))
     {
         MessageBox(nullptr, L"Could not initialize common controls", L"Error", MB_ICONERROR);
@@ -286,6 +297,10 @@ int WINAPI wWinMain(
     MSG msg = {};
     while (GetMessage(&msg, nullptr, 0, 0))
     {
+        if (mainWindow.OnStartScreen() && IsDialogMessage(mainWindow.Window(), &msg))
+        {
+            continue;
+        }
         if (!TranslateAccelerator(
             mainWindow.Window(),
             hAccel,

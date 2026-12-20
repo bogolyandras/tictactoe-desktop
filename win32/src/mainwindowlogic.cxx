@@ -5,8 +5,6 @@
 
 namespace {
 
-constexpr int FieldsX = 35;
-constexpr int FieldsY = 25;
 
 std::wstring toWide(const std::string& text)
 {
@@ -22,9 +20,7 @@ std::wstring toWide(const std::string& text)
 }
 
 MainWindowLogic::MainWindowLogic(const HWND m_hwnd) :
-    m_hwnd{ m_hwnd },
-    model(FieldsX, FieldsY),
-    geometry(model.board().grid())
+    m_hwnd{ m_hwnd }
 {}
 
 auto MainWindowLogic::Create(const HWND m_hwnd) -> std::expected<std::unique_ptr<MainWindowLogic>, Win32Error>
@@ -36,6 +32,12 @@ auto MainWindowLogic::Create(const HWND m_hwnd) -> std::expected<std::unique_ptr
         return std::unexpected(init_result.error());
     }
 
+    main_window_logic->startScreen = std::make_unique<StartScreen>(m_hwnd);
+    if (!main_window_logic->startScreen->create(main_window_logic->setup))
+    {
+        return Win32Error::fromLastError();
+    }
+    main_window_logic->updateTitle();
     main_window_logic->CalculateLayout();
     return main_window_logic;
 }
@@ -43,7 +45,78 @@ auto MainWindowLogic::Create(const HWND m_hwnd) -> std::expected<std::unique_ptr
 void MainWindowLogic::CalculateLayout()
 {
     D2D1_SIZE_F size = brush_toolkit.pRenderTarget->GetSize();
-    geometry.changeSize(size.width, size.height);
+    if (geometry) {
+        geometry->changeSize(size.width, size.height);
+    }
+    if (startScreen) {
+        startScreen->layout();
+    }
+}
+
+void MainWindowLogic::updateTitle()
+{
+    std::wstring title = L"TicTacToe";
+    if (model) {
+        const GameRules& rules = model->rules();
+        title += L" - " + std::to_wstring(rules.winLength) + L" in a row, " + std::to_wstring(rules.width) + L" x "
+            + std::to_wstring(rules.height);
+    }
+    SetWindowText(m_hwnd, title.c_str());
+}
+
+bool MainWindowLogic::OnEraseBackground(const HDC dc)
+{
+    // Playing: Direct2D paints everything, so erasing would only flicker.
+    if (screen == Screen::Start) {
+        RECT rc;
+        GetClientRect(m_hwnd, &rc);
+        FillRect(dc, &rc, GetSysColorBrush(COLOR_BTNFACE));
+    }
+    return true;
+}
+
+bool MainWindowLogic::OnStartScreenCommand(const WORD id, const WORD code)
+{
+    return screen == Screen::Start && startScreen->onCommand(id, code);
+}
+
+void MainWindowLogic::OnStartGame()
+{
+    if (screen != Screen::Start) {
+        return;
+    }
+    setup = startScreen->read();
+    try {
+        model = std::make_unique<GameModel>(setup.rules());
+    }
+    catch (const std::invalid_argument&) {
+        model.reset();
+        return;   // cannot happen: GameSetup::rules() is always valid
+    }
+    geometry = std::make_unique<GridGeometry>(model->board().grid());
+    screen = Screen::Playing;
+    cursorVisible = true;
+    startScreen->show(false);
+    SetFocus(m_hwnd);
+    updateTitle();
+    CalculateLayout();
+    // Applies the starting side: lets the AI open when the human does not start.
+    handleResult(model->setHumanStarts(setup.humanStarts));
+    InvalidateRect(m_hwnd, nullptr, TRUE);
+}
+
+void MainWindowLogic::OnBackToMenu()
+{
+    if (screen != Screen::Playing) {
+        return;
+    }
+    screen = Screen::Start;
+    geometry.reset();
+    model.reset();
+    updateTitle();
+    startScreen->show(true);
+    CalculateLayout();
+    InvalidateRect(m_hwnd, nullptr, TRUE);
 }
 
 void MainWindowLogic::OnPaint()
@@ -52,6 +125,15 @@ void MainWindowLogic::OnPaint()
 
     PAINTSTRUCT ps;
     BeginPaint(m_hwnd, &ps);
+
+    if (screen == Screen::Start) {
+        // The child controls paint themselves; only the background is ours.
+        FillRect(ps.hdc, &ps.rcPaint, GetSysColorBrush(COLOR_BTNFACE));
+        EndPaint(m_hwnd, &ps);
+        return;
+    }
+    const GameModel& model = *this->model;
+    const GridGeometry& geometry = *this->geometry;
 
     ID2D1HwndRenderTarget* target = brush_toolkit.pRenderTarget.get();
     target->BeginDraw();
@@ -173,71 +255,55 @@ void MainWindowLogic::OnResize()
     InvalidateRect(m_hwnd, NULL, FALSE);
 }
 
-void MainWindowLogic::OnClose()
-{
-    std::wstring s(L"Really quit? ");
-    s += std::to_wstring(times++);
-    if (MessageBox(m_hwnd, s.c_str(), L"Confirmation on exit", MB_OKCANCEL) == IDOK)
-    {
-        DestroyWindow(m_hwnd);
-    }
-    // Else: User canceled. Do nothing.
-}
 
 void MainWindowLogic::OnKeyPressUp()
 {
     cursorVisible = true;
-    geometry.moveCursor(0, -1);
+    if (geometry) geometry->moveCursor(0, -1);
 }
 
 void MainWindowLogic::OnKeyPressDown()
 {
     cursorVisible = true;
-    geometry.moveCursor(0, 1);
+    if (geometry) geometry->moveCursor(0, 1);
 }
 
 void MainWindowLogic::OnKeyPressLeft()
 {
     cursorVisible = true;
-    geometry.moveCursor(-1, 0);
+    if (geometry) geometry->moveCursor(-1, 0);
 }
 
 void MainWindowLogic::OnKeyPressRight()
 {
     cursorVisible = true;
-    geometry.moveCursor(1, 0);
+    if (geometry) geometry->moveCursor(1, 0);
 }
 
 void MainWindowLogic::OnKeyPressPlace()
 {
+    if (!geometry) return;
     // The first press only brings a hidden cursor back; it does not place a mark blindly.
     if (!cursorVisible) {
         cursorVisible = true;
         return;
     }
-    handlePosition(geometry.cursor());
+    handlePosition(geometry->cursor());
 }
 
-void MainWindowLogic::OnNew()
-{
-    handleResult(model.newGame());
-}
 
-void MainWindowLogic::OnIAmStartingTheGameChange(bool newValue)
-{
-    // Starts a new game if the table is untouched, letting the AI open.
-    handleResult(model.setHumanStarts(newValue));
-}
 
 void MainWindowLogic::OnMouseMove(int positionX, int positionY)
 {
-    geometry.onMouseMove(positionX, positionY);
+    if (!geometry) return;
+    geometry->onMouseMove(positionX, positionY);
 }
 
 void MainWindowLogic::OnMouseClick(int positionX, int positionY)
 {
-    geometry.onMouseMove(positionX, positionY);
-    const auto p = geometry.hovered();
+    if (!geometry) return;
+    geometry->onMouseMove(positionX, positionY);
+    const auto p = geometry->hovered();
     if (!p.has_value())
     {
         return;
@@ -248,7 +314,7 @@ void MainWindowLogic::OnMouseClick(int positionX, int positionY)
 
 void MainWindowLogic::handlePosition(Position p)
 {
-    handleResult(model.placeHuman(p));
+    handleResult(model->placeHuman(p));
 }
 
 void MainWindowLogic::handleResult(const std::expected<TurnResult, GameError>& result)

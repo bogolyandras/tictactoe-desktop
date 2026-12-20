@@ -5,6 +5,9 @@
 name='Microsoft.Windows.Common-Controls' version='6.0.0.0' \
 processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00   // Windows 10: per-monitor DPI APIs
+#endif
 #define NOMINMAX
 
 // Windows Header Files
