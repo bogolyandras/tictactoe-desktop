@@ -11,6 +11,11 @@
       configurable board. You play against a heuristic computer opponent.
     </p>
   </description>
+  <url type="homepage">https://github.com/bogolyandras/tictactoe-desktop</url>
+  <url type="bugtracker">https://github.com/bogolyandras/tictactoe-desktop/issues</url>
+  <developer id="com.bogolyandras">
+    <name>András Bögöly</name>
+  </developer>
   <launchable type="desktop-id">com.bogolyandras.tictactoe.gtk.desktop</launchable>
   <provides>
     <binary>tictactoe-gtk</binary>

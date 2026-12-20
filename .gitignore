@@ -17,3 +17,6 @@ gtk4/TicTacToeGtk4
 # Flatpak
 .flatpak-builder/
 build-flatpak/
+
+# RPM build output
+/dist/
