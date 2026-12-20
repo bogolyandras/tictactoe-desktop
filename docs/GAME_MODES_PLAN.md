@@ -20,9 +20,9 @@ Valid rules: win length 3..5, each board side >= win length and <= 50 (`GameRule
 | 1     | Core: `GameRules`, runtime win length, smoke test | **done** |
 | 2     | Shared start-screen setup logic (`GameSetup`)     | **done** |
 | 3a    | win32 start screen                                | **done** |
-| 3b    | Qt 6 start screen ([handoff](QT_GTK_GAME_MODES.md)) | built; opens straight into 5 in a row (start screen only via New), untested manually |
-| 3c    | GTK4 start screen ([handoff](QT_GTK_GAME_MODES.md)) | built; opens straight into 5 in a row (start screen only via New), untested manually |
-| 4     | Docs (`AGENTS.md`, About text)                    | partly done (AGENTS.md) |
+| 3b    | Qt 6 start screen                                 | **done** (built; opens straight into 5 in a row; not yet checked by hand) |
+| 3c    | GTK4 start screen                                 | **done** (built; opens straight into 5 in a row; not yet checked by hand) |
+| 4     | Docs (`AGENTS.md`, About text)                    | **done** (AGENTS.md; the About text does not mention rules) |
 
 ## Phase 1 (done): what changed in core
 
@@ -37,8 +37,6 @@ Valid rules: win length 3..5, each board side >= win length and <= 50 (`GameRule
 - `GameModel(GameRules, ai = nullptr)` (throws `std::invalid_argument` on invalid rules);
   `rules()` accessor. To change mode, **construct a new `GameModel`** (the frontends own it).
 - `Board` needed no logic change (only `Line` is now a span).
-- Frontends currently construct `GameModel(GameRules::fiveInARow(FieldsX, FieldsY))`, i.e. the
-  old behaviour, until their start screens exist.
 - `core/tests/smoke.cxx` (`TicTacToeCoreSmoke`, ctest `core-smoke`, option `BUILD_TESTING_CORE`):
   row counts, rules validation, and random-human-vs-AI full games in six variants.
   Run: `cmake --build build && ctest --test-dir build`.
@@ -83,8 +81,26 @@ Mention the active mode in the status text / About dialog.
   keyboard focus and accessibility. File > New returns to the start screen.
 - Direct2D redraw must handle "no board yet" (draw nothing or a backdrop).
 
-### 3b. Qt 6 and 3c. GTK4 - for a later agent
-The detailed task lists are in [`QT_GTK_GAME_MODES.md`](QT_GTK_GAME_MODES.md).
+### 3b (done). Qt 6 (`qt6/src/`)
+- `startpage.{h,cxx}`: `StartPage` (3 radio buttons, width/height `QSpinBox`, hint label, "I start the game"
+  checkbox, default Start button). It edits a `GameSetup` (`setup()` reads the controls, `setSetup()` fills them,
+  a mode click uses `withMode`; spinner ranges and enabled state come from `sideRange`) and emits `startRequested`.
+- `MainWindow`: central `QStackedWidget` (start page, board); toolbar "New" (Ctrl+N) shows the start page and is
+  disabled there; the title shows the mode ("... - 4 in a row, 15 x 15"). The "I start" toolbar action is gone.
+- `BoardWidget`: `model`/`geometry` are `unique_ptr`s, created by `startGame(GameSetup)`; all handlers
+  tolerate "no model"; size hints come from the grid (15 x 15 fallback).
+- Hungarian strings are in `translations/tictactoe_hu.ts`.
+
+### 3c (done). GTK4 (`gtk4/src/`)
+- `mainwindow.cxx`: a `GtkStack` with pages "start" (libadwaita `AdwComboRow`, two `AdwSpinRow`, `AdwSwitchRow`,
+  suggested-action Start button as the default widget) and "game" (the board). Header-bar "New" button and
+  `win.new` (Ctrl+N) go back to the start page and are disabled/hidden there. The "I start" toggle is gone.
+- `boardwidget.cxx`: `model`/`geometry` are `unique_ptr`s, created by `board_widget_start(widget, GameSetup)`;
+  the handlers tolerate "no model".
+
+### Startup behaviour (Qt 6 and GTK4 only)
+Unlike win32, Qt 6 and GTK4 skip the start screen on launch and open the default game (5 in a row, 35 x 25,
+human starts); the start screen appears only after **New**. win32 still starts on the start screen.
 
 ## Out of scope / later
 - Minimax or other stronger AI for 3x3 (the greedy AI blocks and wins but is not perfect).
@@ -108,5 +124,4 @@ The detailed task lists are in [`QT_GTK_GAME_MODES.md`](QT_GTK_GAME_MODES.md).
 - win32 follow-up: the Options menu, "Back to menu" and the quit confirmation were removed;
   File > New (Ctrl+N) returns to the start screen, and "I start" lives only on the start screen.
   The same behaviour is required of the other frontends.
-- Qt 6 and GTK4 task list: [`QT_GTK_GAME_MODES.md`](QT_GTK_GAME_MODES.md).
 - Web port changes: [`WEB_PORT_GAME_MODES.md`](WEB_PORT_GAME_MODES.md) (addendum to `WEB_PORT.md`).
