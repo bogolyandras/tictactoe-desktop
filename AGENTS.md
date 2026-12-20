@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Desktop Tic-Tac-Toe (gomoku-style) with a heuristic AI opponent and selectable rules: 3 in a row on 3x3, or 4 / 5 in a row on a configurable board (`GameRules` in `core/src/gamerules.h`). C++23, CMake (>= 3.31). The only test is a core smoke test (`TicTacToeCoreSmoke`, `ctest`); no linter is configured. The game-modes work is tracked in `docs/GAME_MODES_PLAN.md`.
+Desktop Tic-Tac-Toe (gomoku-style) with a heuristic AI opponent and selectable rules: 3 in a row on 3x3, or 4 / 5 in a row on a configurable board (`GameRules` in `core/src/gamerules.h`). C++23, CMake (>= 3.31). The only test is a core smoke test (`TicTacToeCoreSmoke`, `ctest`); no linter is configured.
 
 ## Build
 
@@ -38,6 +38,6 @@ Three CMake subprojects; `core` is a static library (`TicTacToeCore`) that expor
 - **`gtk4/`** – GTK4 + libadwaita frontend, plain C API from C++ (see `gtk4/PLAN.md`): `gtkmain.cxx` (app), `mainwindow.*` (window, header bar, `GtkStack` with the start page and the board), `boardwidget.*` (GObject widget that owns `GameModel`/`GridGeometry`, paints with GSK, handles input), `glibutil.h` (signal/refcount helpers).
 - **`qt6/`** – Qt 6 Widgets frontend: `main.cxx` (app, translators), `mainwindow.*` (toolbar, stacked start/board pages), `startpage.*` (start screen editing a `GameSetup`), `boardwidget.*` (QWidget that owns `GameModel`/`GridGeometry`, handles input), `boardpainter.*` (`paintBoard()`: all drawing through a `QPainter`, kept apart from the widget so a GPU renderer can replace it later). Strings use `tr()`; Hungarian in `translations/tictactoe_hu.ts`.
 
-Game flow in every frontend: a start screen edits a `GameSetup` (`core/src/gamesetup.h`: mode, board size, who starts); Start builds a new `GameModel(setup.rules())`, and **New** (Ctrl+N) returns to the start screen (disabled there). The last setup is kept in memory. win32 launches on the start screen; Qt 6 and GTK4 launch straight into the default game (5 in a row, 35 x 25, human starts). See `docs/GAME_MODES_PLAN.md`.
+Game flow in every frontend: a start screen edits a `GameSetup` (`core/src/gamesetup.h`: mode, board size, who starts); Start builds a new `GameModel(setup.rules())`, and **New** (Ctrl+N) returns to the start screen (disabled there). The last setup is kept in memory. win32 launches on the start screen; Qt 6 and GTK4 launch straight into the default game (5 in a row, 35 x 25, human starts).
 
 When changing game rules or AI, edit `core/` only; frontends should just call `GameModel` and draw `model.board()` with `GridGeometry`.

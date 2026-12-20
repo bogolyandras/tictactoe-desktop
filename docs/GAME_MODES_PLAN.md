@@ -124,4 +124,3 @@ human starts); the start screen appears only after **New**. win32 still starts o
 - win32 follow-up: the Options menu, "Back to menu" and the quit confirmation were removed;
   File > New (Ctrl+N) returns to the start screen, and "I start" lives only on the start screen.
   The same behaviour is required of the other frontends.
-- Web port changes: [`WEB_PORT_GAME_MODES.md`](WEB_PORT_GAME_MODES.md) (addendum to `WEB_PORT.md`).
