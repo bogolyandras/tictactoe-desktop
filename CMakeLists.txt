@@ -8,6 +8,9 @@ project (tictactoe-desktop VERSION 0.1.0)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED true)
 
+# Tests of the sub-projects are found by `ctest --test-dir <build>`.
+enable_testing()
+
 # Include sub-projects.
 add_subdirectory(core)
 if (WIN32)
@@ -16,6 +19,12 @@ endif (WIN32)
 option(BUILD_GTK4 "Build the GTK4 + libadwaita frontend (Unix)" ON)
 if (UNIX AND BUILD_GTK4)
     add_subdirectory(gtk4)
+endif ()
+
+# Terminal frontend (Windows 10+, Linux, macOS): hand-rolled VT escape sequences, no dependencies.
+option(BUILD_TUI "Build the terminal frontend" ON)
+if (BUILD_TUI)
+    add_subdirectory(tui)
 endif ()
 
 # Qt Widgets frontend (Linux, Windows, macOS); built when Qt 6 Widgets and LinguistTools are found.
